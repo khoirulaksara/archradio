@@ -4,6 +4,7 @@ mod models;
 mod fetch;
 mod transform;
 pub mod smtc;
+pub mod recorder;
 
 
 use tauri::{
@@ -302,7 +303,12 @@ async fn get_indonesia_stations(params: String) -> Result<Vec<models::Station>, 
 
 #[tauri::command]
 async fn get_cities() -> Result<serde_json::Value, String> {
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(8))
+        .timeout(std::time::Duration::from_secs(12))
+        .danger_accept_invalid_certs(true)
+        .build()
+        .map_err(|e| e.to_string())?;
     let res = client.get("https://api-radio.kalingga.workers.dev/?group=city")
         .send().await.map_err(|e| e.to_string())?;
     let json = res.json::<serde_json::Value>().await.map_err(|e| e.to_string())?;
@@ -311,7 +317,11 @@ async fn get_cities() -> Result<serde_json::Value, String> {
 
 #[tauri::command]
 async fn detect_ip_location() -> Result<serde_json::Value, String> {
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(3))
+        .timeout(std::time::Duration::from_secs(4))
+        .build()
+        .map_err(|e| e.to_string())?;
     let res = client.get("http://ip-api.com/json/")
         .send().await.map_err(|e| e.to_string())?;
     let json = res.json::<serde_json::Value>().await.map_err(|e| e.to_string())?;
@@ -377,6 +387,46 @@ fn update_tray_playback(app: tauri::AppHandle, state: tauri::State<'_, AppState>
     }
 }
 
+#[cfg(desktop)]
+fn global_shortcut_modifiers() -> tauri_plugin_global_shortcut::Modifiers {
+    use tauri_plugin_global_shortcut::Modifiers;
+    #[cfg(target_os = "macos")]
+    {
+        Modifiers::SUPER | Modifiers::ALT
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Modifiers::CONTROL | Modifiers::ALT
+    }
+}
+
+#[tauri::command]
+fn set_global_shortcuts(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut};
+        let gs = app.global_shortcut();
+        let _ = gs.unregister_all();
+
+        if enabled {
+            let mods = global_shortcut_modifiers();
+            let shortcuts = [
+                Shortcut::new(Some(mods), Code::KeyP),
+                Shortcut::new(Some(mods), Code::ArrowRight),
+                Shortcut::new(Some(mods), Code::ArrowLeft),
+                Shortcut::new(Some(mods), Code::KeyR),
+            ];
+            for sc in shortcuts {
+                // Ignore individual registration failure if another app already claimed a key
+                let _ = gs.register(sc);
+            }
+        }
+    }
+    #[cfg(not(desktop))]
+    let _ = (app, enabled);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "windows")]
@@ -388,6 +438,7 @@ pub fn run() {
             is_aot_enabled: Mutex::new(false),
             tray_menu: Mutex::new(None),
         })
+        .manage(recorder::RecorderState::new())
 
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             let _ = app
@@ -416,9 +467,45 @@ pub fn run() {
             is_portable,
             download_portable,
             smtc::update_smtc_metadata,
-            smtc::update_smtc_status
+            smtc::update_smtc_status,
+            recorder::start_recording,
+            recorder::stop_recording,
+            recorder::save_recording_bytes,
+            recorder::open_recordings_folder,
+            recorder::export_favorites_file,
+            set_global_shortcuts
         ])
         .setup(|app| {
+            #[cfg(desktop)]
+            {
+                use tauri_plugin_global_shortcut::{Code, ShortcutState};
+                let mods = global_shortcut_modifiers();
+                let _ = app.handle().plugin(
+                    tauri_plugin_global_shortcut::Builder::new()
+                        .with_handler(move |app, shortcut, event| {
+                            if event.state != ShortcutState::Pressed {
+                                return;
+                            }
+                            if shortcut.matches(mods, Code::KeyP) {
+                                let _ = app.emit("tray-play-pause", ());
+                            } else if shortcut.matches(mods, Code::ArrowRight) {
+                                let _ = app.emit("tray-next", ());
+                            } else if shortcut.matches(mods, Code::ArrowLeft) {
+                                let _ = app.emit("tray-prev", ());
+                            } else if shortcut.matches(mods, Code::KeyR) {
+                                if let Some(window) = app.get_webview_window("main") {
+                                    if window.is_visible().unwrap_or(false) {
+                                        let _ = window.hide();
+                                    } else {
+                                        let _ = window.show();
+                                        let _ = window.set_focus();
+                                    }
+                                }
+                            }
+                        })
+                        .build(),
+                );
+            }
             // Fungsi pembantu untuk memuat ikon dari folder icons
             let load_icon = |app: &tauri::App, name: &str| -> Option<tauri::image::Image> {
                 let path = app.path().resource_dir().ok()?.join("icons").join(name);

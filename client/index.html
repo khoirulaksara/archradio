@@ -69,6 +69,11 @@
   </div>
 </div>
 
+<div class="offline-banner" id="offlineBanner" style="display: none;">
+  <span id="offlineBannerText">Offline cache</span>
+  <button class="offline-retry-btn" onclick="retryLiveLoad()">Retry</button>
+</div>
+
 <div class="list-container" id="list">
   <div class="loading">Loading stations...</div>
 </div>
@@ -100,7 +105,11 @@
       <div class="now-title" id="nowTitle">Not playing</div>
       <div class="now-subtitle" id="nowSubtitle"><span class="marquee-content">Select a station</span></div>
       <div class="sleep-timer-display" id="sleepDisplay"></div>
+      <div class="rec-timer-display" id="recTimerDisplay"></div>
     </div>
+    <button class="rec-btn" id="recBtn" style="display: none;" onclick="toggleRecording(event)" title="Record Stream">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"></circle></svg>
+    </button>
     <button class="fav-btn" id="nowFavBtn" style="display: none;" onclick="toggleFavoriteCurrent(event)">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
     </button>
@@ -193,6 +202,22 @@
         <span class="slider"></span>
       </label>
     </div>
+
+    <div class="setting-item" id="audioOutputSettingItem">
+      <div class="setting-text">
+        <div class="setting-name">Audio Output</div>
+        <div class="setting-desc" id="audioOutputDesc">Choose speaker or headset for radio</div>
+      </div>
+      <div class="custom-dropdown" id="audioOutputDropdown" style="width: 125px;">
+        <div class="dropdown-selected" onclick="toggleAudioOutputDropdown(event)">
+          <span id="selectedAudioOutputLabel" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Default</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </div>
+        <div class="dropdown-options" id="audioOutputOptions">
+          <div class="option" onclick="selectAudioOutput('default', 'Default')">Default</div>
+        </div>
+      </div>
+    </div>
     
     <div class="setting-item">
       <div class="setting-text">
@@ -215,6 +240,37 @@
       </div>
     </div>
 
+
+    <div class="setting-item">
+      <div class="setting-text">
+        <div class="setting-name">Global Hotkeys</div>
+        <div class="setting-desc" id="hotkeysDesc">Ctrl+Alt+P (Play), ←/→ (Station), R (Window)</div>
+      </div>
+      <label class="toggle-switch">
+        <input type="checkbox" id="settingHotkeys" onchange="updateSettings()">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="setting-item">
+      <div class="setting-text">
+        <div class="setting-name">Recordings</div>
+        <div class="setting-desc">Saved in Music / Arch Radio</div>
+      </div>
+      <button class="page-btn" onclick="openRecordingsFolder()">Open</button>
+    </div>
+
+    <div class="setting-item">
+      <div class="setting-text">
+        <div class="setting-name">Backup Favorites</div>
+        <div class="setting-desc">Export or restore your saved stations (JSON)</div>
+      </div>
+      <div style="display: flex; gap: 6px; flex-shrink: 0;">
+        <button class="page-btn" onclick="exportFavorites()">Export</button>
+        <button class="page-btn" onclick="triggerImportFavorites()">Import</button>
+        <input type="file" id="importFavoritesInput" accept=".json,application/json" style="display: none;" onchange="handleImportFavoritesFile(event)">
+      </div>
+    </div>
 
     <div class="about-section">
       <div class="about-title">Developed by Aksara</div>

@@ -1172,13 +1172,16 @@
   body.compact-mode .pagination,
   body.compact-mode .search-container,
   body.compact-mode .filter-bar,
+  body.compact-mode .offline-banner,
   body.compact-mode .settings-overlay,
   body.compact-mode .expanded-bg,
   body.compact-mode .wave-container,
   body.compact-mode .visualizer-container,
   body.compact-mode #collapseBtn,
   body.compact-mode .volume-control,
-  body.compact-mode .sleep-timer-display {
+  body.compact-mode .sleep-timer-display,
+  body.compact-mode .rec-timer-display,
+  body.compact-mode .rec-btn {
     display: none !important;
   }
 
@@ -1660,4 +1663,88 @@
 
   .win-btn.pinned {
     color: var(--primary-color) !important;
+  }
+
+  /* OFFLINE CACHE BANNER */
+  .offline-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 20px 8px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: #fbbf24;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .offline-retry-btn {
+    background: rgba(245, 158, 11, 0.22);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #fde68a;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s;
+  }
+
+  .offline-retry-btn:hover {
+    background: rgba(245, 158, 11, 0.38);
+  }
+
+  .dropdown-disabled {
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  /* STREAM RECORDER UI */
+  .rec-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    border-radius: 50%;
+    transition: transform 0.2s, color 0.2s;
+    flex-shrink: 0;
+  }
+
+  .rec-btn:hover {
+    color: #f87171;
+    transform: scale(1.1);
+  }
+
+  .rec-btn.recording {
+    color: #ef4444;
+    animation: rec-pulse 1.2s ease-in-out infinite;
+  }
+
+  .player.expanded .rec-btn {
+    position: absolute;
+    top: 25px;
+    right: 62px;
+    transform: scale(1.25);
+  }
+
+  .rec-timer-display {
+    font-size: 10px;
+    font-weight: 700;
+    color: #f87171;
+    margin-top: 2px;
+    display: none;
+    letter-spacing: 0.4px;
+  }
+
+  @keyframes rec-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(1.12); }
   }

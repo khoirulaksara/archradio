@@ -9,6 +9,7 @@ const BASE_URL: &str = "https://api-radio.kalingga.workers.dev/";
 pub async fn fetch_stations(params: &str) -> Result<Vec<Station>, String> {
     let client = Client::builder()
         .user_agent(USER_AGENT)
+        .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(15))
         .danger_accept_invalid_certs(true)
         .build()

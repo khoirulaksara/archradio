@@ -50,6 +50,7 @@ function initAudioGraph() {
     dataArray = new Uint8Array(bufferLength);
     
     updateNormalizerState();
+    applyAudioOutputDevice(appSettings.audioOutputId || 'default');
     startVisualizer();
   } catch (e) {
     console.error("Web Audio API not supported or failed:", e);
@@ -394,9 +395,11 @@ function toggleSleepDropdown(e) {
   if (e) e.stopPropagation();
   const options = document.getElementById("sleepOptions");
   
-  // Close city dropdown if open
+  // Close other dropdowns if open
   const cityOptions = document.getElementById("cityOptions");
   if (cityOptions) cityOptions.classList.remove("show");
+  const audioOptions = document.getElementById("audioOutputOptions");
+  if (audioOptions) audioOptions.classList.remove("show");
   
   options.classList.toggle("show");
 }
@@ -410,14 +413,144 @@ function selectSleep(value, label) {
   updateSettings();
 }
 
+// --- AUDIO OUTPUT SWITCHER (setSinkId) ---
+function isAudioOutputSwitchingSupported() {
+  const hasMediaDevices = !!(navigator.mediaDevices && typeof navigator.mediaDevices.enumerateDevices === 'function');
+  const hasElementSink = typeof audio.setSinkId === 'function';
+  const hasContextSink = typeof AudioContext !== 'undefined' && typeof AudioContext.prototype.setSinkId === 'function';
+  return hasMediaDevices && (hasElementSink || hasContextSink);
+}
+
+async function applyAudioOutputDevice(deviceId) {
+  if (!isAudioOutputSwitchingSupported()) return;
+  const targetId = (!deviceId || deviceId === 'default') ? '' : deviceId;
+  try {
+    if (typeof audio.setSinkId === 'function') {
+      await audio.setSinkId(targetId);
+    }
+    if (audioCtx && typeof audioCtx.setSinkId === 'function') {
+      await audioCtx.setSinkId(targetId);
+    }
+  } catch (err) {
+    console.warn("Failed to set audio output device:", err);
+  }
+}
+
+async function loadAudioOutputDevices() {
+  const dropdown = document.getElementById("audioOutputDropdown");
+  const options = document.getElementById("audioOutputOptions");
+  const labelEl = document.getElementById("selectedAudioOutputLabel");
+  const descEl = document.getElementById("audioOutputDesc");
+  if (!dropdown || !options || !labelEl) return;
+
+  if (!isAudioOutputSwitchingSupported()) {
+    labelEl.innerText = "System (OS)";
+    dropdown.classList.add("dropdown-disabled");
+    if (descEl) descEl.innerText = "Managed by OS sound settings";
+    return;
+  }
+
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const outputs = devices.filter(d => d.kind === 'audiooutput');
+    options.innerHTML = '';
+
+    const savedId = appSettings.audioOutputId || 'default';
+    let matchedLabel = appSettings.audioOutputLabel || 'Default';
+    let foundSaved = false;
+
+    const addOption = (id, name) => {
+      const div = document.createElement('div');
+      div.className = 'option';
+      div.title = name;
+      div.innerText = name;
+      div.onclick = () => selectAudioOutput(id, name);
+      options.appendChild(div);
+    };
+
+    if (outputs.length === 0) {
+      addOption('default', 'Default');
+      labelEl.innerText = 'Default';
+      return;
+    }
+
+    let unnamedCount = 1;
+    outputs.forEach((dev) => {
+      const id = dev.deviceId || 'default';
+      let name = dev.label;
+      if (!name) {
+        name = id === 'default' ? 'System Default' : `Audio Output ${unnamedCount++}`;
+      }
+      if (id === savedId) {
+        matchedLabel = name;
+        foundSaved = true;
+      }
+      addOption(id, name);
+    });
+
+    if (!foundSaved && savedId !== 'default') {
+      // Saved device was unplugged; fall back to default
+      appSettings.audioOutputId = 'default';
+      appSettings.audioOutputLabel = 'Default';
+      matchedLabel = 'Default';
+      applyAudioOutputDevice('default');
+    }
+
+    labelEl.innerText = matchedLabel;
+    labelEl.title = matchedLabel;
+  } catch (err) {
+    console.warn("Unable to enumerate audio output devices:", err);
+    labelEl.innerText = "Default";
+  }
+}
+
+async function toggleAudioOutputDropdown(e) {
+  if (e) e.stopPropagation();
+  const options = document.getElementById("audioOutputOptions");
+  if (!options) return;
+
+  const sleepOptions = document.getElementById("sleepOptions");
+  if (sleepOptions) sleepOptions.classList.remove("show");
+  const cityOptions = document.getElementById("cityOptions");
+  if (cityOptions) cityOptions.classList.remove("show");
+
+  if (!options.classList.contains("show")) {
+    await loadAudioOutputDevices();
+  }
+  options.classList.toggle("show");
+}
+
+async function selectAudioOutput(deviceId, label) {
+  const labelEl = document.getElementById("selectedAudioOutputLabel");
+  const options = document.getElementById("audioOutputOptions");
+  if (labelEl) {
+    labelEl.innerText = label;
+    labelEl.title = label;
+  }
+  if (options) options.classList.remove("show");
+
+  appSettings.audioOutputId = deviceId;
+  appSettings.audioOutputLabel = label;
+  await applyAudioOutputDevice(deviceId);
+  updateSettings();
+}
+
+if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+  navigator.mediaDevices.addEventListener('devicechange', () => {
+    loadAudioOutputDevices();
+  });
+}
+
 
 
 // Close dropdowns on outside click
 document.addEventListener('click', () => {
   const sleepOptions = document.getElementById("sleepOptions");
   const cityOptions = document.getElementById("cityOptions");
+  const audioOptions = document.getElementById("audioOutputOptions");
   if (sleepOptions) sleepOptions.classList.remove("show");
   if (cityOptions) cityOptions.classList.remove("show");
+  if (audioOptions) audioOptions.classList.remove("show");
 });
 
 
@@ -587,6 +720,12 @@ function applySettingsState() {
   if(document.getElementById("settingAOT")) document.getElementById("settingAOT").checked = settings.onTop;
   if(document.getElementById("settingNormalizer")) document.getElementById("settingNormalizer").checked = settings.normalizer;
   if(document.getElementById("settingSidebar")) document.getElementById("settingSidebar").checked = !!settings.sidebar;
+  if(document.getElementById("settingHotkeys")) document.getElementById("settingHotkeys").checked = settings.hotkeys !== false;
+
+  const hotkeysDesc = document.getElementById("hotkeysDesc");
+  if (hotkeysDesc && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) {
+    hotkeysDesc.innerText = "⌘+⌥+P (Play), ←/→ (Station), R (Window)";
+  }
   
   // Toggle sidebar-mode class
   document.body.classList.toggle('sidebar-mode', !!settings.sidebar);
@@ -607,11 +746,17 @@ function applySettingsState() {
   }
 
   updateNormalizerState();
+  applyAudioOutputDevice(settings.audioOutputId || 'default');
+  loadAudioOutputDevices();
 
   startSleepTimer(settings.sleep || 0);
   
   // Call Rust to synchronize Always on Top state
   if (window.__TAURI__) {
+    window.__TAURI__.core.invoke('set_global_shortcuts', {
+      enabled: settings.hotkeys !== false
+    }).catch(console.error);
+
     window.__TAURI__.core.invoke('set_always_on_top', { 
       enabled: settings.onTop 
     }).catch(console.error);
@@ -635,7 +780,10 @@ function updateSettings() {
     normalizer: document.getElementById("settingNormalizer").checked,
     sidebar: document.getElementById("settingSidebar").checked,
     sidebarPinned: appSettings.sidebarPinned || false,
-    sleep: appSettings.sleep // Kept from selectSleep
+    sleep: appSettings.sleep, // Kept from selectSleep
+    audioOutputId: appSettings.audioOutputId || 'default',
+    audioOutputLabel: appSettings.audioOutputLabel || 'Default',
+    hotkeys: document.getElementById("settingHotkeys") ? document.getElementById("settingHotkeys").checked : true
   };
 
   
@@ -954,14 +1102,198 @@ function filterCities(e) {
   });
 }
 
+const STATIONS_CACHE_KEY = 'radioStationsCache';
+const CITIES_CACHE_KEY = 'radioCitiesCache';
+let isShowingOfflineCache = false;
+
+function formatErrorMessage(err) {
+  if (!err) return "Unknown error";
+  if (typeof err === "string") return err;
+  if (err.message) return err.message;
+  try { return JSON.stringify(err); } catch { return String(err); }
+}
+
+function getStationCacheKey(page, limit, query, city) {
+  return `p=${page}|l=${limit}|q=${(query || '').toLowerCase()}|c=${(city || '').toLowerCase()}`;
+}
+
+function loadStationsCache() {
+  try {
+    const raw = localStorage.getItem(STATIONS_CACHE_KEY);
+    if (!raw) return { byKey: {}, allStations: [] };
+    const parsed = JSON.parse(raw);
+    return {
+      byKey: (parsed && parsed.byKey && typeof parsed.byKey === 'object') ? parsed.byKey : {},
+      allStations: Array.isArray(parsed && parsed.allStations) ? parsed.allStations : []
+    };
+  } catch {
+    return { byKey: {}, allStations: [] };
+  }
+}
+
+function saveStationsToCache(cacheKey, stations) {
+  if (!Array.isArray(stations) || stations.length === 0) return;
+  try {
+    const cache = loadStationsCache();
+    cache.byKey[cacheKey] = {
+      stations,
+      timestamp: Date.now()
+    };
+
+    // Keep at most 25 recent query keys to keep localStorage lightweight
+    const keys = Object.keys(cache.byKey);
+    if (keys.length > 25) {
+      keys.sort((a, b) => (cache.byKey[a].timestamp || 0) - (cache.byKey[b].timestamp || 0));
+      for (let i = 0; i < keys.length - 25; i++) {
+        delete cache.byKey[keys[i]];
+      }
+    }
+
+    // Merge into deduplicated pool (max 300 stations) for offline search/city filtering
+    const stationMap = new Map();
+    cache.allStations.forEach(s => { if (s && s.id) stationMap.set(s.id, s); });
+    stations.forEach(s => { if (s && s.id) stationMap.set(s.id, s); });
+    cache.allStations = Array.from(stationMap.values()).slice(-300);
+
+    localStorage.setItem(STATIONS_CACHE_KEY, JSON.stringify(cache));
+  } catch (err) {
+    console.warn("Failed to save stations cache:", err);
+  }
+}
+
+function getStationsFromCache(cacheKey, page, limit, query, city) {
+  const cache = loadStationsCache();
+
+  // 1. Exact cached page/query match
+  const exact = cache.byKey[cacheKey];
+  if (exact && Array.isArray(exact.stations) && exact.stations.length > 0) {
+    return {
+      stations: exact.stations,
+      hasMore: exact.stations.length >= limit,
+      timestamp: exact.timestamp
+    };
+  }
+
+  // 2. Fallback: filter combined cached pool + favorites
+  const poolMap = new Map();
+  cache.allStations.forEach(s => { if (s && s.id) poolMap.set(s.id, s); });
+  favorites.forEach(s => { if (s && s.id && !poolMap.has(s.id)) poolMap.set(s.id, s); });
+  let pool = Array.from(poolMap.values());
+
+  if (city) {
+    const cityLower = city.toLowerCase();
+    pool = pool.filter(s => {
+      const sCity = (s.city || '').toLowerCase();
+      return city === 'Unknown' ? !sCity : sCity === cityLower;
+    });
+  }
+  if (query) {
+    const qLower = query.toLowerCase();
+    pool = pool.filter(s =>
+      (s.name && s.name.toLowerCase().includes(qLower)) ||
+      (s.city && s.city.toLowerCase().includes(qLower))
+    );
+  }
+
+  if (pool.length === 0) return null;
+
+  const start = (page - 1) * limit;
+  const sliced = pool.slice(start, start + limit);
+  if (sliced.length === 0) return null;
+
+  return {
+    stations: sliced,
+    hasMore: start + limit < pool.length,
+    timestamp: null
+  };
+}
+
+function setOfflineBanner(visible, text = "Offline cache") {
+  isShowingOfflineCache = visible;
+  const banner = document.getElementById("offlineBanner");
+  const textEl = document.getElementById("offlineBannerText");
+  if (!banner) return;
+  if (visible) {
+    if (textEl) textEl.innerText = text;
+    banner.style.display = "flex";
+  } else {
+    banner.style.display = "none";
+  }
+}
+
+function retryLiveLoad() {
+  citiesLoaded = false;
+  isLoadingStations = false;
+  load(currentPage);
+}
+
+function renderCitiesIntoOptions(options, res) {
+  const citiesData = res && res.data ? res.data : res;
+
+  if (citiesData && typeof citiesData === 'object' && !Array.isArray(citiesData)) {
+    const cityEntries = Object.entries(citiesData);
+
+    if (cityEntries.length > 0) {
+      cityEntries.sort((a, b) => {
+        const countA = Array.isArray(a[1]) ? a[1].length : (typeof a[1] === 'number' ? a[1] : 0);
+        const countB = Array.isArray(b[1]) ? b[1].length : (typeof b[1] === 'number' ? b[1] : 0);
+        return countB - countA;
+      }).forEach(([cityName, stations]) => {
+        if (cityName && cityName !== "undefined" && cityName !== "meta") {
+          const count = Array.isArray(stations) ? stations.length : (typeof stations === 'number' ? stations : 0);
+          const displayCityName = cityName === "Unknown" ? "Other" : cityName;
+          const div = document.createElement("div");
+          div.className = "option";
+          div.onclick = () => selectCity(cityName, displayCityName);
+          div.innerHTML = `<span>${displayCityName}</span><span style="opacity:0.5; font-size:11px; font-weight:600">${count}</span>`;
+          div.style.display = "flex";
+          div.style.justifyContent = "space-between";
+          options.appendChild(div);
+        }
+      });
+      return true;
+    }
+  }
+
+  const cities = (res && res.data) || (Array.isArray(res) ? res : []);
+  if (Array.isArray(cities) && cities.length > 0) {
+    cities.forEach(item => {
+      let cityName = typeof item === 'string' ? item : (item.city || item.name || item.group || item.key);
+      let count = item.count || (Array.isArray(item.stations) ? item.stations.length : 0);
+      if (cityName) {
+        const displayCityName = cityName === "Unknown" ? "Other" : cityName;
+        const div = document.createElement("div");
+        div.className = "option";
+        div.onclick = () => selectCity(cityName, displayCityName);
+        div.innerHTML = `<span>${displayCityName}</span><span style="opacity:0.5; font-size:10px">(${count})</span>`;
+        div.style.display = "flex";
+        div.style.justifyContent = "space-between";
+        options.appendChild(div);
+      }
+    });
+    return true;
+  }
+  return false;
+}
+
+function getFallbackCitiesFromStationCache() {
+  const cache = loadStationsCache();
+  const counts = {};
+  [...cache.allStations, ...favorites].forEach(s => {
+    if (!s || !s.id) return;
+    const city = s.city || 'Unknown';
+    counts[city] = (counts[city] || 0) + 1;
+  });
+  return Object.keys(counts).length > 0 ? counts : null;
+}
+
 async function loadCities() {
   const options = document.getElementById("cityOptions");
-  // Keep the search box and default option
+  if (!options) return;
   options.innerHTML = `
     <div class="dropdown-search-box">
       <input type="text" id="citySearchInput" placeholder="Find city..." onkeyup="filterCities(event)" onclick="event.stopPropagation()" autocomplete="off" spellcheck="false">
     </div>
-
     <div class="option" onclick="selectCity('', 'All Cities')">All Cities</div>
   `;
   
@@ -973,60 +1305,34 @@ async function loadCities() {
   try {
     const res = await window.__TAURI__.core.invoke('get_cities');
     loading.remove();
-    
-    // Extract cities from data field if it exists, otherwise use res itself
-    const citiesData = res.data || res;
 
-    if (citiesData && typeof citiesData === 'object' && !Array.isArray(citiesData)) {
-      const cityEntries = Object.entries(citiesData);
-      
-      if (cityEntries.length > 0) {
-        // Sort by station count (descending)
-        cityEntries.sort((a, b) => {
-          const countA = Array.isArray(a[1]) ? a[1].length : 0;
-          const countB = Array.isArray(b[1]) ? b[1].length : 0;
-          return countB - countA;
-        }).forEach(([cityName, stations]) => {
-          if (cityName && cityName !== "undefined" && cityName !== "meta") {
-            const count = Array.isArray(stations) ? stations.length : 0;
-            const displayCityName = cityName === "Unknown" ? "Other" : cityName;
-            const div = document.createElement("div");
-            div.className = "option";
-            div.onclick = () => selectCity(cityName, displayCityName);
-            div.innerHTML = `<span>${displayCityName}</span><span style="opacity:0.5; font-size:11px; font-weight:600">${count}</span>`;
-            div.style.display = "flex";
-            div.style.justifyContent = "space-between";
-            options.appendChild(div);
-          }
-
-        });
-        citiesLoaded = true;
-        return;
-      }
-    }
-
-    // Fallback for array structure if it ever changes back
-    const cities = res.data || (Array.isArray(res) ? res : []);
-    if (cities.length > 0) {
-      cities.forEach(item => {
-        let cityName = typeof item === 'string' ? item : (item.city || item.name || item.group || item.key);
-        let count = item.count || (Array.isArray(item.stations) ? item.stations.length : 0);
-        if (cityName) {
-          const displayCityName = cityName === "Unknown" ? "Other" : cityName;
-          const div = document.createElement("div");
-          div.className = "option";
-          div.onclick = () => selectCity(cityName, displayCityName);
-          div.innerHTML = `<span>${displayCityName}</span><span style="opacity:0.5; font-size:10px">(${count})</span>`;
-          div.style.display = "flex";
-          div.style.justifyContent = "space-between";
-          options.appendChild(div);
-        }
-      });
+    if (renderCitiesIntoOptions(options, res)) {
       citiesLoaded = true;
+      try {
+        localStorage.setItem(CITIES_CACHE_KEY, JSON.stringify({ data: res, timestamp: Date.now() }));
+      } catch {}
     }
   } catch (e) {
-    loading.innerText = "Failed to load cities";
     console.error("Failed to load cities", e);
+    // Try local cities cache first, then derive from cached stations
+    let fallbackData = null;
+    try {
+      const cachedRaw = localStorage.getItem(CITIES_CACHE_KEY);
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw);
+        if (parsed && parsed.data) fallbackData = parsed.data;
+      }
+    } catch {}
+    if (!fallbackData) {
+      fallbackData = getFallbackCitiesFromStationCache();
+    }
+
+    if (fallbackData && renderCitiesIntoOptions(options, fallbackData)) {
+      loading.remove();
+      citiesLoaded = false; // Allow retry later when online
+    } else {
+      loading.innerText = "Failed to load cities";
+    }
   }
 }
 
@@ -1137,6 +1443,7 @@ async function load(page) {
   
   try {
     if (showFavoritesOnly) {
+      setOfflineBanner(false);
       const filtered = searchQuery 
         ? favorites.filter(f => f && f.name && f.name.toLowerCase().includes(searchQuery.toLowerCase()))
         : favorites;
@@ -1146,6 +1453,7 @@ async function load(page) {
       const nextBtn = document.getElementById("nextPage");
       if (nextBtn) nextBtn.disabled = start + limitPerPage >= filtered.length;
     } else {
+      const cacheKey = getStationCacheKey(page, limitPerPage, searchQuery, currentCity);
       const response = await fetchFromAPI(page, limitPerPage, searchQuery);
       
       // Support both {data: []} and []
@@ -1154,6 +1462,11 @@ async function load(page) {
       if (!Array.isArray(currentRadios)) {
         currentRadios = [];
       }
+
+      if (currentRadios.length > 0) {
+        saveStationsToCache(cacheKey, currentRadios);
+      }
+      setOfflineBanner(false);
       
       const nextBtn = document.getElementById("nextPage");
       if (nextBtn) nextBtn.disabled = currentRadios.length < limitPerPage;
@@ -1161,12 +1474,35 @@ async function load(page) {
     renderPage();
   } catch (e) {
     console.error("Load error:", e);
-    listEl.innerHTML = `
-      <div class="loading" style="color:#ef4444">
-        <div>Error loading stations</div>
-        <div style="font-size:11px; opacity:0.7; margin-top:5px">${e.message}</div>
-        <button class="page-btn" style="margin-top:15px" onclick="isLoadingStations=false; load(1)">Retry</button>
-      </div>`;
+    const errMsg = formatErrorMessage(e);
+
+    // Fallback to local station cache if API is unreachable
+    const cacheKey = getStationCacheKey(page, limitPerPage, searchQuery, currentCity);
+    const cached = !showFavoritesOnly ? getStationsFromCache(cacheKey, page, limitPerPage, searchQuery, currentCity) : null;
+
+    if (cached && cached.stations.length > 0) {
+      currentRadios = cached.stations;
+      const nextBtn = document.getElementById("nextPage");
+      if (nextBtn) nextBtn.disabled = !cached.hasMore;
+      setOfflineBanner(true, "Offline cache — API unreachable");
+      renderPage();
+      showToast("API unreachable — using local cache");
+    } else {
+      setOfflineBanner(false);
+      const safeErr = errMsg.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const favBtnHtml = favorites.length > 0
+        ? `<button class="page-btn" style="margin-top:8px; margin-left:6px" onclick="isLoadingStations=false; if(!showFavoritesOnly) toggleFavoritesMode();">Favorites (${favorites.length})</button>`
+        : '';
+      listEl.innerHTML = `
+        <div class="loading" style="color:#ef4444; padding: 0 16px; text-align: center;">
+          <div style="font-weight: 600;">Error loading stations</div>
+          <div style="font-size:11px; opacity:0.75; margin-top:6px; word-break: break-word;">${safeErr}</div>
+          <div style="font-size:10px; opacity:0.55; margin-top:4px; color: var(--text-muted);">Check internet connection or DNS/VPN</div>
+          <div style="margin-top:14px;">
+            <button class="page-btn" onclick="isLoadingStations=false; load(${page})">Retry</button>${favBtnHtml}
+          </div>
+        </div>`;
+    }
   } finally {
     isLoadingStations = false;
   }
@@ -1273,6 +1609,11 @@ async function play(indexOrRadio, streamIndex = 0) {
   initAudioGraph();
   if (audioCtx && audioCtx.state === 'suspended') {
     audioCtx.resume();
+  }
+
+  // Stop any active recording before switching stations
+  if (isRecording && (!playingRadio || playingRadio.id !== (typeof indexOrRadio === 'object' ? indexOrRadio.id : currentRadios[indexOrRadio]?.id))) {
+    await stopRecording(true);
   }
 
   // KILL ALL STALE TIMERS IMMEDIATELY
@@ -1700,7 +2041,14 @@ function updatePlayerUI() {
       }
     }
     
-    // Update favorite button in player
+    // Update favorite & record buttons in player
+    const recBtn = document.getElementById("recBtn");
+    if (recBtn) {
+      recBtn.style.display = "flex";
+      recBtn.classList.toggle("recording", isRecording);
+      recBtn.title = isRecording ? "Stop Recording" : "Record Stream";
+    }
+
     const favBtn = document.getElementById("nowFavBtn");
     favBtn.style.display = "flex";
     if (isFavorite(playingRadio.id)) {
@@ -1897,6 +2245,314 @@ if (window.__TAURI__ && window.__TAURI__.event) {
   window.__TAURI__.event.listen('smtc-pause', () => toggle());
   window.__TAURI__.event.listen('smtc-next', () => next());
   window.__TAURI__.event.listen('smtc-prev', () => prev());
+
+  // Recorder stream ended unexpectedly
+  window.__TAURI__.event.listen('recording-ended', () => {
+    if (isRecording && recordingMode === 'rust') {
+      resetRecordingUI();
+      showToast("Recording saved (stream ended)");
+    }
+  });
+}
+
+// ==========================================
+// RADIO STREAM RECORDER (Direct HTTP + HLS)
+// ==========================================
+let isRecording = false;
+let recordingMode = null; // 'rust' | 'hls'
+let recordingStartTime = null;
+let recordingTimerInterval = null;
+let hlsMediaRecorder = null;
+let hlsRecordedChunks = [];
+let hlsStreamDest = null;
+
+function getLocalTimestampForFile() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+}
+
+function updateRecordingTimerUI() {
+  const el = document.getElementById("recTimerDisplay");
+  if (!el) return;
+  if (!isRecording || !recordingStartTime) {
+    el.style.display = "none";
+    el.innerText = "";
+    return;
+  }
+  const elapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
+  const hrs = Math.floor(elapsed / 3600);
+  const mins = Math.floor((elapsed % 3600) / 60);
+  const secs = elapsed % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  el.innerText = hrs > 0 ? `● REC ${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `● REC ${pad(mins)}:${pad(secs)}`;
+  el.style.display = "block";
+}
+
+function resetRecordingUI() {
+  isRecording = false;
+  recordingMode = null;
+  recordingStartTime = null;
+  clearInterval(recordingTimerInterval);
+  recordingTimerInterval = null;
+  updateRecordingTimerUI();
+  const recBtn = document.getElementById("recBtn");
+  if (recBtn) {
+    recBtn.classList.remove("recording");
+    recBtn.title = "Record Stream";
+  }
+}
+
+async function toggleRecording(e) {
+  if (e) e.stopPropagation();
+  if (isRecording) {
+    await stopRecording(false);
+  } else {
+    await startRecording();
+  }
+}
+
+async function startRecording() {
+  if (!playingRadio || !playingRadio.stream) {
+    showToast("Play a station first to record");
+    return;
+  }
+
+  const ts = getLocalTimestampForFile();
+  const isHls = playingRadio.stream.includes('.m3u8');
+
+  if (!isHls && window.__TAURI__) {
+    try {
+      await window.__TAURI__.core.invoke('start_recording', {
+        url: playingRadio.stream,
+        stationName: playingRadio.name || 'Arch Radio',
+        timestamp: ts
+      });
+      isRecording = true;
+      recordingMode = 'rust';
+      recordingStartTime = Date.now();
+      updateRecordingTimerUI();
+      recordingTimerInterval = setInterval(updateRecordingTimerUI, 1000);
+      updatePlayerUI();
+      showToast("Recording started!");
+      return;
+    } catch (err) {
+      console.error("Direct stream recording failed:", err);
+      showToast(`Record failed: ${formatErrorMessage(err)}`);
+      return;
+    }
+  }
+
+  // HLS (.m3u8) fallback using Web Audio MediaRecorder
+  try {
+    initAudioGraph();
+    if (!audioCtx || !source || typeof MediaRecorder === 'undefined') {
+      showToast("Recording not supported for this stream");
+      return;
+    }
+    if (audioCtx.state === 'suspended') await audioCtx.resume();
+    hlsStreamDest = audioCtx.createMediaStreamDestination();
+    source.connect(hlsStreamDest);
+
+    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+      ? 'audio/webm;codecs=opus'
+      : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
+
+    hlsRecordedChunks = [];
+    hlsMediaRecorder = mimeType
+      ? new MediaRecorder(hlsStreamDest.stream, { mimeType })
+      : new MediaRecorder(hlsStreamDest.stream);
+
+    hlsMediaRecorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) hlsRecordedChunks.push(ev.data);
+    };
+
+    hlsMediaRecorder.start(1000);
+    isRecording = true;
+    recordingMode = 'hls';
+    recordingStartTime = Date.now();
+    updateRecordingTimerUI();
+    recordingTimerInterval = setInterval(updateRecordingTimerUI, 1000);
+    updatePlayerUI();
+    showToast("Recording HLS stream...");
+  } catch (err) {
+    console.error("HLS recording failed:", err);
+    showToast(`Record failed: ${formatErrorMessage(err)}`);
+  }
+}
+
+async function stopRecording(silent = false) {
+  if (!isRecording) return;
+
+  const mode = recordingMode;
+  const stationName = (playingRadio && playingRadio.name) ? playingRadio.name : 'Arch Radio';
+  const ts = getLocalTimestampForFile();
+
+  if (mode === 'rust' && window.__TAURI__) {
+    try {
+      const savedPath = await window.__TAURI__.core.invoke('stop_recording');
+      resetRecordingUI();
+      if (!silent) {
+        const fileName = savedPath ? savedPath.split(/[/\\]/).pop() : '';
+        showToast(fileName ? `Saved: ${fileName}` : "Recording saved to Music/Arch Radio");
+      }
+    } catch (err) {
+      resetRecordingUI();
+      if (!silent) showToast(`Stop failed: ${formatErrorMessage(err)}`);
+    }
+    return;
+  }
+
+  if (mode === 'hls' && hlsMediaRecorder) {
+    const recorder = hlsMediaRecorder;
+    hlsMediaRecorder = null;
+    try {
+      await new Promise((resolve) => {
+        recorder.onstop = resolve;
+        if (recorder.state !== 'inactive') recorder.stop();
+        else resolve();
+      });
+      if (source && hlsStreamDest) {
+        try { source.disconnect(hlsStreamDest); } catch {}
+      }
+      hlsStreamDest = null;
+
+      const blob = new Blob(hlsRecordedChunks, { type: 'audio/webm' });
+      hlsRecordedChunks = [];
+      const buf = await blob.arrayBuffer();
+      const bytes = Array.from(new Uint8Array(buf));
+
+      resetRecordingUI();
+
+      if (bytes.length > 0 && window.__TAURI__) {
+        const savedPath = await window.__TAURI__.core.invoke('save_recording_bytes', {
+          bytes,
+          stationName,
+          timestamp: ts,
+          ext: 'webm'
+        });
+        if (!silent) {
+          const fileName = savedPath ? savedPath.split(/[/\\]/).pop() : '';
+          showToast(fileName ? `Saved: ${fileName}` : "Recording saved to Music/Arch Radio");
+        }
+      }
+    } catch (err) {
+      resetRecordingUI();
+      if (!silent) showToast(`Save failed: ${formatErrorMessage(err)}`);
+    }
+    return;
+  }
+
+  resetRecordingUI();
+}
+
+async function openRecordingsFolder() {
+  if (!window.__TAURI__) return;
+  try {
+    await window.__TAURI__.core.invoke('open_recordings_folder');
+  } catch (err) {
+    showToast(`Failed to open folder: ${formatErrorMessage(err)}`);
+  }
+}
+
+// ==========================================
+// BACKUP / RESTORE FAVORITES (EXPORT/IMPORT)
+// ==========================================
+async function exportFavorites() {
+  if (!Array.isArray(favorites) || favorites.length === 0) {
+    showToast("No favorites to export");
+    return;
+  }
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const filename = `archradio-favorites-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
+  const payload = JSON.stringify({
+    app: "Arch Radio",
+    version: 1,
+    exportedAt: d.toISOString(),
+    favorites
+  }, null, 2);
+
+  if (window.__TAURI__) {
+    try {
+      await window.__TAURI__.core.invoke('export_favorites_file', {
+        content: payload,
+        filename
+      });
+      showToast(`Exported ${favorites.length} favorites to Downloads!`);
+      return;
+    } catch (err) {
+      console.error("Native export failed, falling back to browser download:", err);
+    }
+  }
+
+  const blob = new Blob([payload], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast(`Exported ${favorites.length} favorites!`);
+}
+
+function triggerImportFavorites() {
+  const input = document.getElementById("importFavoritesInput");
+  if (input) {
+    input.value = "";
+    input.click();
+  }
+}
+
+function handleImportFavoritesFile(event) {
+  const file = event.target && event.target.files && event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || ""));
+      const list = Array.isArray(parsed)
+        ? parsed
+        : (parsed && Array.isArray(parsed.favorites) ? parsed.favorites : null);
+
+      if (!list) {
+        showToast("Invalid backup file format");
+        return;
+      }
+
+      const existingIds = new Set(favorites.map(f => f && f.id).filter(Boolean));
+      let addedCount = 0;
+
+      list.forEach((item) => {
+        if (!item || typeof item !== 'object') return;
+        const hasStream = Boolean(item.stream || (Array.isArray(item.streams) && item.streams.length > 0));
+        if (!item.id || !item.name || !hasStream) return;
+        if (!existingIds.has(item.id)) {
+          favorites.push(item);
+          existingIds.add(item.id);
+          addedCount++;
+        }
+      });
+
+      if (addedCount > 0) {
+        localStorage.setItem('radioFavorites', JSON.stringify(favorites));
+        if (showFavoritesOnly) {
+          load(1);
+        } else {
+          renderPage();
+        }
+        updatePlayerUI();
+        showToast(`Imported ${addedCount} new favorite${addedCount > 1 ? 's' : ''}!`);
+      } else {
+        showToast("All favorites already exist");
+      }
+    } catch (err) {
+      console.error("Import favorites failed:", err);
+      showToast("Failed to parse JSON file");
+    }
+  };
+  reader.readAsText(file);
 }
 
 // SIDEBAR HOVER & FOCUS TRACKING
