@@ -139,10 +139,51 @@ struct AppState {
 }
 
 
+fn apply_native_glass(window: &tauri::WebviewWindow, radius: f64) {
+    #[cfg(target_os = "macos")]
+    {
+        let w = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            use window_vibrancy::{apply_vibrancy, clear_vibrancy, NSVisualEffectMaterial, NSVisualEffectState};
+            let _ = clear_vibrancy(&w);
+            let _ = apply_vibrancy(
+                &w,
+                NSVisualEffectMaterial::HudWindow,
+                Some(NSVisualEffectState::Active),
+                Some(radius),
+            );
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, radius);
+}
+
+fn position_island_window(window: &tauri::WebviewWindow, expanded: bool) {
+    if let Ok(Some(monitor)) = window.primary_monitor() {
+        let work_area = monitor.work_area();
+        let scale_factor = monitor.scale_factor();
+
+        let (logical_w, logical_h, radius) = if expanded {
+            (356.0, 146.0, 26.0)
+        } else {
+            (248.0, 40.0, 20.0)
+        };
+
+        let logical_size = tauri::LogicalSize::new(logical_w, logical_h);
+        let physical_size = logical_size.to_physical::<u32>(scale_factor);
+        let top_margin = (8.0 * scale_factor) as i32;
+
+        let x = work_area.position.x + ((work_area.size.width as i32 - physical_size.width as i32) / 2);
+        let y = work_area.position.y + top_margin;
+
+        let _ = window.set_size(physical_size);
+        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+        apply_native_glass(window, radius);
+    }
+}
+
 #[tauri::command]
 async fn set_widget_mode(window: tauri::WebviewWindow, state: tauri::State<'_, AppState>, enabled: bool) -> Result<(), String> {
-
-
     if enabled {
         // Simpan posisi lama
         if let Ok(pos) = window.outer_position() {
@@ -168,19 +209,16 @@ async fn set_widget_mode(window: tauri::WebviewWindow, state: tauri::State<'_, A
             
             let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
         }
+        apply_native_glass(&window, 16.0);
     } else {
         let _ = window.set_size(tauri::LogicalSize::new(320.0, 560.0));
         let _ = window.set_decorations(false);
         let _ = window.set_skip_taskbar(false);
         let _ = window.set_resizable(false);
 
-        // KUNCINYA DI SINI: Kembalikan AOT sesuai keinginan user sebelumnya
+        // Kembalikan AOT sesuai keinginan user sebelumnya
         let user_aot_pref = *state.is_aot_enabled.lock().unwrap();
         let _ = window.set_always_on_top(user_aot_pref); 
-
-
-
-
         
         // Restore position if we have it
         let last_pos = state.last_normal_pos.lock().unwrap();
@@ -189,18 +227,19 @@ async fn set_widget_mode(window: tauri::WebviewWindow, state: tauri::State<'_, A
         } else {
             let _ = window.center();
         }
+        apply_native_glass(&window, 20.0);
     }
     Ok(())
 }
 
 #[tauri::command]
-async fn set_sidebar_mode(
+async fn set_island_mode(
     window: tauri::WebviewWindow,
     state: tauri::State<'_, AppState>,
     enabled: bool,
 ) -> Result<(), String> {
     if enabled {
-        // Simpan posisi normal sebelum masuk sidebar mode
+        // Simpan posisi normal sebelum masuk Dynamic Island mode
         if let Ok(pos) = window.outer_position() {
             let mut last_pos = state.last_normal_pos.lock().unwrap();
             *last_pos = Some(pos);
@@ -210,64 +249,35 @@ async fn set_sidebar_mode(
         let _ = window.set_decorations(false);
         let _ = window.set_skip_taskbar(true);
         let _ = window.set_resizable(false);
-        
-        if let Ok(Some(monitor)) = window.primary_monitor() {
-            let work_area = monitor.work_area();
-            let work_area_size = work_area.size;
-            let work_area_pos = work_area.position;
-            let scale_factor = monitor.scale_factor();
-            
-            // Mulai dalam keadaan collapsed (lebar 10px) setinggi work area (tidak menutupi taskbar)
-            let logical_size = tauri::LogicalSize::new(10.0, work_area_size.height as f64 / scale_factor);
-            let physical_size = logical_size.to_physical::<u32>(scale_factor);
-            
-            let _ = window.set_size(physical_size);
-            
-            let x = work_area_pos.x + work_area_size.width as i32 - physical_size.width as i32;
-            let y = work_area_pos.y;
-            let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
-        }
+
+        position_island_window(&window, false);
     } else {
-        // Keluar dari sidebar mode, kembalikan ukuran dan posisi semula
+        // Keluar dari Dynamic Island mode, kembalikan ukuran dan posisi semula
         let _ = window.set_size(tauri::LogicalSize::new(320.0, 560.0));
         let _ = window.set_decorations(false);
         let _ = window.set_skip_taskbar(false);
         let _ = window.set_resizable(false);
 
         let user_aot_pref = *state.is_aot_enabled.lock().unwrap();
-        let _ = window.set_always_on_top(user_aot_pref); 
-        
+        let _ = window.set_always_on_top(user_aot_pref);
+
         let last_pos = state.last_normal_pos.lock().unwrap();
         if let Some(pos) = *last_pos {
             let _ = window.set_position(pos);
         } else {
             let _ = window.center();
         }
+        apply_native_glass(&window, 20.0);
     }
     Ok(())
 }
 
 #[tauri::command]
-async fn set_sidebar_expanded(
+async fn set_island_expanded(
     window: tauri::WebviewWindow,
     expanded: bool,
 ) -> Result<(), String> {
-    if let Ok(Some(monitor)) = window.primary_monitor() {
-        let work_area = monitor.work_area();
-        let work_area_size = work_area.size;
-        let work_area_pos = work_area.position;
-        let scale_factor = monitor.scale_factor();
-        
-        let width = if expanded { 320.0 } else { 10.0 };
-        let logical_size = tauri::LogicalSize::new(width, work_area_size.height as f64 / scale_factor);
-        let physical_size = logical_size.to_physical::<u32>(scale_factor);
-        
-        let _ = window.set_size(physical_size);
-        
-        let x = work_area_pos.x + work_area_size.width as i32 - physical_size.width as i32;
-        let y = work_area_pos.y;
-        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
-    }
+    position_island_window(&window, expanded);
     Ok(())
 }
 
@@ -457,8 +467,8 @@ pub fn run() {
             set_always_on_top,
             proxy_get,
             update_tray_playback,
-            set_sidebar_mode,
-            set_sidebar_expanded,
+            set_island_mode,
+            set_island_expanded,
 
             resolve_url,
             get_indonesia_stations,
@@ -534,6 +544,7 @@ pub fn run() {
             let next_i = build_item(app, "next", "Next Station", load_icon(app, "next.png"))?;
             let prev_i = build_item(app, "prev", "Previous Station", load_icon(app, "prev.png"))?;
             let compact_i = build_item(app, "toggle_compact", "Compact Mode", load_icon(app, "compact.png"))?;
+            let island_i = build_item(app, "toggle_island", "Dynamic Island", load_icon(app, "compact.png"))?;
             
             // Item Header (Arch Radio) - Tetap enabled agar warna muncul, tapi tidak diberi fungsi
             let header_i = build_item(app, "header", "Arch Radio", load_icon(app, "32x32.png"))?;
@@ -545,6 +556,7 @@ pub fn run() {
                 &prev_i, 
                 &next_i, 
                 &tauri::menu::PredefinedMenuItem::separator(app)?,
+                &island_i,
                 &compact_i,
                 &show_i, 
                 &tauri::menu::PredefinedMenuItem::separator(app)?,
@@ -567,6 +579,13 @@ pub fn run() {
                     "play_pause" => { let _ = app.emit("tray-play-pause", ()); },
                     "next" => { let _ = app.emit("tray-next", ()); },
                     "prev" => { let _ = app.emit("tray-prev", ()); },
+                    "toggle_island" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                        let _ = app.emit("tray-toggle-island", ());
+                    },
                     "toggle_compact" => { 
                         if let Some(window) = app.get_webview_window("main") {
                             let _ = window.show();
@@ -594,6 +613,7 @@ pub fn run() {
                     let _ = window.set_resizable(false);
                     let _ = window.center();
                 }
+                apply_native_glass(&window, 20.0);
             }
 
 

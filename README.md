@@ -1,11 +1,13 @@
 # Arch Radio
 
-Cross-platform desktop radio player for **Windows** and **macOS** (Apple Silicon & Intel), built with Tauri v2 and Rust. Simple, fast, and stays out of your way with a native floating widget and auto-hide sidebar.
+Cross-platform desktop radio player for **Windows** and **macOS** (Apple Silicon & Intel), built with Tauri v2 and Rust. Styled with an **Apple Liquid Glass** aesthetic and a top-center **Dynamic Island** player that stays out of your way.
 
 ## Features
 
 - **Cross-Platform (Windows & macOS)**: Native builds for Windows (MSI, NSIS, Portable) and macOS (Apple Silicon & Intel DMG) with automatic updates.
-- **Compact Widget & Sidebar Player**: Mini-player above the taskbar/Dock, or an auto-hide docked sidebar along the right screen edge.
+- **Dynamic Island Mode**: Floating glass pill at top-center of your screen with spinning cover art and live 4-bar equalizer — expands smoothly on hover into a full playback & volume card (with Pin & one-click Full Window restore).
+- **Apple Liquid Glass UI**: Native macOS `HudWindow` vibrancy (`window-vibrancy`) paired with specular glass borders, squircle corners, and dynamic station-colored ambient glow.
+- **Compact Widget**: Floating mini-player capsule above your taskbar/Dock.
 - **Stream Recorder**: Record live radio streams directly to `Music/Arch Radio` (supports direct HTTP MP3/AAC/OGG streams and HLS `.m3u8` streams).
 - **Global Hotkeys**: Control playback and toggle the window from anywhere (toggleable in Settings):
   - `Ctrl+Alt+P` / `⌘+⌥+P` — Play / Pause
@@ -16,7 +18,6 @@ Cross-platform desktop radio player for **Windows** and **macOS** (Apple Silicon
 - **Audio Output Switcher**: Pick a dedicated speaker or headset for Arch Radio (Windows / supported platforms).
 - **Backup & Restore Favorites**: Export and import your saved favorite stations as JSON.
 - **Audio Normalizer & Visualizer**: Consistent volume levels across streams with real-time audio bars.
-- **Glassmorphism & Dynamic Themes**: Semi-transparent blur UI whose accent color adapts to the active station's logo.
 - **System Tray & OS Media Controls**: Live scrolling song info in the tray tooltip, Windows SMTC, macOS Control Center / Now Playing, and Sleep Timer.
 - **Lightweight**: Minimal memory footprint powered by Rust and Tauri v2.
 

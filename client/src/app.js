@@ -632,7 +632,10 @@ audio.volume = parseFloat(localStorage.getItem('radioVolume') || '1')
 document.getElementById('volSlider').value = audio.volume
 
 // Settings Management
-let appSettings = JSON.parse(localStorage.getItem('radioSettings') || '{"tray":true,"startup":false,"onTop":true,"normalizer":false,"sleep":0,"sidebar":false,"sidebarPinned":false}')
+let appSettings = JSON.parse(localStorage.getItem('radioSettings') || '{"tray":true,"startup":false,"onTop":true,"normalizer":false,"sleep":0,"island":false,"islandPinned":false,"hotkeys":true}')
+if (/Mac/i.test(navigator.platform || navigator.userAgent)) {
+  document.body.classList.add('macos-vibrancy');
+}
 
 // Tauri Initialization
 window.windowControls = {
@@ -719,30 +722,29 @@ function applySettingsState() {
   if(document.getElementById("settingTray")) document.getElementById("settingTray").checked = settings.tray;
   if(document.getElementById("settingAOT")) document.getElementById("settingAOT").checked = settings.onTop;
   if(document.getElementById("settingNormalizer")) document.getElementById("settingNormalizer").checked = settings.normalizer;
-  if(document.getElementById("settingSidebar")) document.getElementById("settingSidebar").checked = !!settings.sidebar;
+  if(document.getElementById("settingIsland")) document.getElementById("settingIsland").checked = !!settings.island;
   if(document.getElementById("settingHotkeys")) document.getElementById("settingHotkeys").checked = settings.hotkeys !== false;
 
   const hotkeysDesc = document.getElementById("hotkeysDesc");
   if (hotkeysDesc && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) {
     hotkeysDesc.innerText = "⌘+⌥+P (Play), ←/→ (Station), R (Window)";
   }
-  
-  // Toggle sidebar-mode class
-  document.body.classList.toggle('sidebar-mode', !!settings.sidebar);
-  
-  const pinBtn = document.getElementById("pinSidebarBtn");
+
+  // Toggle island-mode class
+  document.body.classList.toggle('island-mode', !!settings.island);
+
+  const pinBtn = document.getElementById("islandPinBtn");
   if (pinBtn) {
-    pinBtn.classList.toggle("pinned", !!settings.sidebarPinned);
+    pinBtn.classList.toggle("pinned", !!settings.islandPinned);
   }
 
-  if (settings.sidebar) {
-    if (settings.sidebarPinned) {
-      document.body.classList.remove('collapsed');
-    } else {
-      document.body.classList.add('collapsed');
-    }
+  if (settings.island) {
+    document.body.classList.remove('compact-mode');
+    isCompact = false;
+    document.body.classList.toggle('island-expanded', !!settings.islandPinned);
+    syncDynamicIslandUI();
   } else {
-    document.body.classList.remove('collapsed');
+    document.body.classList.remove('island-expanded');
   }
 
   updateNormalizerState();
@@ -761,13 +763,12 @@ function applySettingsState() {
       enabled: settings.onTop 
     }).catch(console.error);
 
-    // Call Rust to synchronize Sidebar mode
-    window.__TAURI__.core.invoke('set_sidebar_mode', { 
-      enabled: !!settings.sidebar 
+    // Call Rust to synchronize Dynamic Island mode
+    window.__TAURI__.core.invoke('set_island_mode', {
+      enabled: !!settings.island
     }).then(() => {
-      // If we entered sidebar mode and it is pinned, expand it immediately
-      if (settings.sidebar && settings.sidebarPinned) {
-        window.__TAURI__.core.invoke('set_sidebar_expanded', { expanded: true }).catch(console.error);
+      if (settings.island && settings.islandPinned) {
+        window.__TAURI__.core.invoke('set_island_expanded', { expanded: true }).catch(console.error);
       }
     }).catch(console.error);
   }
@@ -778,8 +779,8 @@ function updateSettings() {
     tray: document.getElementById("settingTray").checked,
     onTop: document.getElementById("settingAOT").checked,
     normalizer: document.getElementById("settingNormalizer").checked,
-    sidebar: document.getElementById("settingSidebar").checked,
-    sidebarPinned: appSettings.sidebarPinned || false,
+    island: document.getElementById("settingIsland") ? document.getElementById("settingIsland").checked : false,
+    islandPinned: appSettings.islandPinned || false,
     sleep: appSettings.sleep, // Kept from selectSleep
     audioOutputId: appSettings.audioOutputId || 'default',
     audioOutputLabel: appSettings.audioOutputLabel || 'Default',
@@ -931,6 +932,13 @@ function toggleExpandPlayer(e) {
 let isCompact = false;
 
 async function toggleCompactMode(enabled) {
+  if (enabled && appSettings.island) {
+    appSettings.island = false;
+    localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+    document.body.classList.remove('island-mode', 'island-expanded');
+    const islandCheckbox = document.getElementById("settingIsland");
+    if (islandCheckbox) islandCheckbox.checked = false;
+  }
   isCompact = enabled; // Update global state
   if (enabled) {
 
@@ -1615,6 +1623,7 @@ async function play(indexOrRadio, streamIndex = 0) {
   if (isRecording && (!playingRadio || playingRadio.id !== (typeof indexOrRadio === 'object' ? indexOrRadio.id : currentRadios[indexOrRadio]?.id))) {
     await stopRecording(true);
   }
+  lastIslandMeta = "";
 
   // KILL ALL STALE TIMERS IMMEDIATELY
   clearTimeout(connectionTimeout);
@@ -1763,6 +1772,10 @@ async function updateMediaSession(radio) {
 function changeVolume(val) {
   audio.volume = val;
   localStorage.setItem('radioVolume', val);
+  const mainVol = document.getElementById('volSlider');
+  const islandVol = document.getElementById('islandVolSlider');
+  if (mainVol && mainVol.value != val) mainVol.value = val;
+  if (islandVol && islandVol.value != val) islandVol.value = val;
 }
 
 let errorTimeout = null;
@@ -2076,10 +2089,11 @@ function updatePlayerUI() {
     bar.style.animationPlayState = isPlaying ? 'running' : 'paused';
   });
 
-  // Sync Tray Playback Status
+  // Sync Tray Playback Status & Dynamic Island
   if (window.__TAURI__) {
     window.__TAURI__.core.invoke('update_tray_playback', { playing: isPlaying }).catch(() => {});
   }
+  syncDynamicIslandUI();
 
   // Poll metadata with a slight delay if it's the first time
   clearTimeout(metadataTimeout);
@@ -2103,6 +2117,7 @@ async function pollMetadata() {
       subtitleEl.innerHTML = `<span class="marquee-content">${displayStr}</span>`;
       
       updateTrayMarquee(playingRadio.name, meta);
+      syncDynamicIslandUI(meta);
 
       // Sync with Rust SMTC (Debounced)
       updateSMTC(meta, playingRadio.name, playingRadio.logo);
@@ -2239,6 +2254,9 @@ if (window.__TAURI__ && window.__TAURI__.event) {
     const isNowCompact = document.body.classList.contains('compact-mode');
     toggleCompactMode(!isNowCompact);
   });
+  window.__TAURI__.event.listen('tray-toggle-island', () => {
+    toggleIslandMode(!appSettings.island);
+  });
 
   // SMTC Events
   window.__TAURI__.event.listen('smtc-play', () => toggle());
@@ -2287,6 +2305,11 @@ function updateRecordingTimerUI() {
   const pad = (n) => String(n).padStart(2, '0');
   el.innerText = hrs > 0 ? `● REC ${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `● REC ${pad(mins)}:${pad(secs)}`;
   el.style.display = "block";
+  const islandRec = document.getElementById("islandExpRec");
+  if (islandRec) {
+    islandRec.innerText = el.innerText;
+    islandRec.style.display = "block";
+  }
 }
 
 function resetRecordingUI() {
@@ -2296,10 +2319,20 @@ function resetRecordingUI() {
   clearInterval(recordingTimerInterval);
   recordingTimerInterval = null;
   updateRecordingTimerUI();
+  const islandRec = document.getElementById("islandExpRec");
+  if (islandRec) {
+    islandRec.style.display = "none";
+    islandRec.innerText = "";
+  }
   const recBtn = document.getElementById("recBtn");
   if (recBtn) {
     recBtn.classList.remove("recording");
     recBtn.title = "Record Stream";
+  }
+  const islandRecBtn = document.getElementById("islandRecBtn");
+  if (islandRecBtn) {
+    islandRecBtn.classList.remove("recording");
+    islandRecBtn.title = "Record Stream";
   }
 }
 
@@ -2555,62 +2588,137 @@ function handleImportFavoritesFile(event) {
   reader.readAsText(file);
 }
 
-// SIDEBAR HOVER & FOCUS TRACKING
-let sidebarHoverTimeout = null;
+// ==========================================
+// DYNAMIC ISLAND MODE & INTERACTIONS
+// ==========================================
+let lastIslandMeta = "";
+let islandHoverTimeout = null;
+
+function syncDynamicIslandUI(liveMeta = null) {
+  if (typeof liveMeta === 'string') {
+    lastIslandMeta = liveMeta;
+  }
+
+  const pillTitle = document.getElementById("islandPillTitle");
+  const pillSub = document.getElementById("islandPillSub");
+  const expTitle = document.getElementById("islandExpTitle");
+  const expSub = document.getElementById("islandExpSub");
+  const coverMini = document.getElementById("islandCoverMini");
+  const coverLg = document.getElementById("islandCoverLg");
+  const islandPlayBtn = document.getElementById("islandPlayBtn");
+  const islandFavBtn = document.getElementById("islandFavBtn");
+  const islandRecBtn = document.getElementById("islandRecBtn");
+  const islandVol = document.getElementById("islandVolSlider");
+
+  if (playingRadio) {
+    const imgSrc = playingRadio.logo || fallbackImage;
+    const imgHtml = `<img src="${imgSrc}" onerror="this.src='${fallbackImage}'" alt="Logo">`;
+    if (coverMini) coverMini.innerHTML = imgHtml;
+    if (coverLg) coverLg.innerHTML = imgHtml;
+
+    if (pillTitle) pillTitle.innerText = playingRadio.name;
+    if (expTitle) expTitle.innerText = playingRadio.name;
+
+    const subText = (isPlaying && lastIslandMeta)
+      ? lastIslandMeta
+      : (isPlaying ? "Live • Now playing" : "Paused");
+    if (pillSub) pillSub.innerText = subText;
+    if (expSub) expSub.innerText = subText;
+
+    if (islandFavBtn) {
+      const fav = isFavorite(playingRadio.id);
+      islandFavBtn.classList.toggle("favorited", fav);
+      islandFavBtn.innerHTML = fav
+        ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>'
+        : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>';
+    }
+  } else {
+    if (pillTitle) pillTitle.innerText = "Arch Radio";
+    if (pillSub) pillSub.innerText = "Select a station";
+    if (expTitle) expTitle.innerText = "Not playing";
+    if (expSub) expSub.innerText = "Open full window to pick a station";
+  }
+
+  if (islandPlayBtn) {
+    islandPlayBtn.innerHTML = isPlaying
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>';
+  }
+
+  if (islandRecBtn) {
+    islandRecBtn.classList.toggle("recording", isRecording);
+    islandRecBtn.title = isRecording ? "Stop Recording" : "Record Stream";
+  }
+
+  if (islandVol) {
+    islandVol.value = audio.volume;
+  }
+}
+
+function toggleIslandMode(enabled) {
+  if (enabled) {
+    const settingsOverlay = document.getElementById("settingsOverlay");
+    if (settingsOverlay) settingsOverlay.classList.remove("active");
+  }
+  appSettings.island = !!enabled;
+  const checkbox = document.getElementById("settingIsland");
+  if (checkbox) checkbox.checked = appSettings.island;
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  applySettingsState();
+}
+
+function exitIslandToFull(e) {
+  if (e) e.stopPropagation();
+  toggleIslandMode(false);
+}
+
+function setIslandExpandedState(expanded) {
+  if (!appSettings.island) return;
+  document.body.classList.toggle('island-expanded', expanded);
+  if (window.__TAURI__) {
+    window.__TAURI__.core.invoke('set_island_expanded', { expanded }).catch(console.error);
+  }
+}
 
 document.addEventListener('mouseenter', () => {
-  if (appSettings.sidebar) {
-    if (appSettings.sidebarPinned) return; // ignore hover events when pinned
-    if (sidebarHoverTimeout) clearTimeout(sidebarHoverTimeout);
-    document.body.classList.remove('collapsed');
-    if (window.__TAURI__) {
-      window.__TAURI__.core.invoke('set_sidebar_expanded', { expanded: true }).catch(console.error);
-    }
+  if (appSettings.island) {
+    if (appSettings.islandPinned) return;
+    if (islandHoverTimeout) clearTimeout(islandHoverTimeout);
+    setIslandExpandedState(true);
   }
 });
 
 document.addEventListener('mouseleave', () => {
-  if (appSettings.sidebar) {
-    if (appSettings.sidebarPinned) return; // ignore hover events when pinned
-    if (sidebarHoverTimeout) clearTimeout(sidebarHoverTimeout);
-    sidebarHoverTimeout = setTimeout(() => {
-      document.body.classList.add('collapsed');
-      if (window.__TAURI__) {
-        window.__TAURI__.core.invoke('set_sidebar_expanded', { expanded: false }).catch(console.error);
-      }
-    }, 400); // 400ms delay to prevent accidental collapse
+  if (appSettings.island) {
+    if (appSettings.islandPinned) return;
+    if (islandHoverTimeout) clearTimeout(islandHoverTimeout);
+    islandHoverTimeout = setTimeout(() => {
+      setIslandExpandedState(false);
+    }, 350);
   }
 });
 
 window.addEventListener('blur', () => {
-  if (appSettings.sidebar) {
-    if (appSettings.sidebarPinned) return; // ignore focus loss when pinned
-    if (sidebarHoverTimeout) clearTimeout(sidebarHoverTimeout);
-    document.body.classList.add('collapsed');
-    if (window.__TAURI__) {
-      window.__TAURI__.core.invoke('set_sidebar_expanded', { expanded: false }).catch(console.error);
-    }
+  if (appSettings.island) {
+    if (appSettings.islandPinned) return;
+    if (islandHoverTimeout) clearTimeout(islandHoverTimeout);
+    setIslandExpandedState(false);
   }
 });
 
-function togglePinSidebar() {
-  appSettings.sidebarPinned = !appSettings.sidebarPinned;
-  
-  const pinBtn = document.getElementById("pinSidebarBtn");
+function togglePinIsland(e) {
+  if (e) e.stopPropagation();
+  appSettings.islandPinned = !appSettings.islandPinned;
+
+  const pinBtn = document.getElementById("islandPinBtn");
   if (pinBtn) {
-    pinBtn.classList.toggle("pinned", appSettings.sidebarPinned);
+    pinBtn.classList.toggle("pinned", appSettings.islandPinned);
   }
-  
-  if (appSettings.sidebarPinned) {
-    document.body.classList.remove('collapsed');
-    if (window.__TAURI__) {
-      window.__TAURI__.core.invoke('set_sidebar_expanded', { expanded: true }).catch(console.error);
-    }
-  } else {
-    // If unpinned, the mouse is currently hovering the pin button (inside window),
-    // so we keep it expanded. It will collapse normally when the mouse leaves.
+
+  if (appSettings.islandPinned) {
+    setIslandExpandedState(true);
   }
-  
+
   localStorage.setItem('radioSettings', JSON.stringify(appSettings));
 }
 
