@@ -90,13 +90,7 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
       </button>
     </div>
-    <button class="win-btn" onclick="toggleFavoritesMode()" id="favToggleBtn" title="Favorites">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
-    </button>
-    <button class="win-btn" onclick="toggleSearch()" id="searchToggleBtn" title="Search">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-    </button>
-    <button class="win-btn" onclick="window.windowControls.minimize()" title="Minimize">
+    <button class="win-btn" onclick="window.windowControls.minimize()" title="Compact Widget">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
     </button>
     <button class="win-btn close" onclick="window.windowControls.close()" title="Close">
@@ -105,31 +99,38 @@
   </div>
 </div>
 
-<div class="search-container" id="searchContainer">
+<!-- ALWAYS-VISIBLE TOP CONTROLS (Search + Segmented Tabs + City Filter) -->
+<div class="top-controls" id="topControls">
   <div class="search-wrapper">
+    <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
     <input type="text" class="search-input" id="searchInput" placeholder="Search radio stations..." onkeyup="handleSearch(event)" autocomplete="off" spellcheck="false">
-
     <button class="clear-btn" id="clearSearchBtn" onclick="clearSearch()" title="Clear Search">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
     </button>
   </div>
-</div>
 
-<div class="filter-bar" id="filterBar" style="padding: 0 16px 10px; margin-top: 5px;">
-  <!-- Custom Premium Dropdown -->
-  <div class="custom-dropdown" id="cityDropdown" style="margin: 0 4px;">
-    <div class="dropdown-selected" onclick="toggleCityDropdown(event)">
-
-      <span id="selectedCityLabel">All Cities</span>
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+  <div class="controls-row">
+    <div class="segmented-control" role="tablist">
+      <button class="seg-btn active" id="tabAll" onclick="setViewMode(false)">All</button>
+      <button class="seg-btn" id="tabFav" onclick="setViewMode(true)">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+        <span>Favorites</span>
+        <span class="fav-count-badge" id="favCountBadge">0</span>
+      </button>
     </div>
-    <div class="dropdown-options" id="cityOptions">
-      <div class="dropdown-search-box">
-        <input type="text" id="citySearchInput" placeholder="Find city..." onkeyup="filterCities(event)" onclick="event.stopPropagation()" autocomplete="off" spellcheck="false">
-      </div>
 
-      <div class="option" onclick="selectCity('', 'All Cities')">All Cities</div>
-      <!-- Cities will be loaded here -->
+    <div class="custom-dropdown city-dropdown-compact" id="cityDropdown">
+      <div class="dropdown-selected city-pill-trigger" onclick="toggleCityDropdown(event)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; opacity:0.75;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+        <span id="selectedCityLabel" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">All Cities</span>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; opacity:0.7;"><polyline points="6 9 12 15 18 9"></polyline></svg>
+      </div>
+      <div class="dropdown-options city-dropdown-menu" id="cityOptions">
+        <div class="dropdown-search-box">
+          <input type="text" id="citySearchInput" placeholder="Find city..." onkeyup="filterCities(event)" onclick="event.stopPropagation()" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="option" onclick="selectCity('', 'All Cities')">All Cities</div>
+      </div>
     </div>
   </div>
 </div>
@@ -143,13 +144,8 @@
   <div class="loading">Loading stations...</div>
 </div>
 
-<div class="pagination">
-  <button class="page-btn" id="prevPage" onclick="changePage(-1)">&#8592; Prev</button>
-  <span id="pageInfo">Page 1</span>
-  <button class="page-btn" id="nextPage" onclick="changePage(1)">Next &#8594;</button>
-</div>
-
 <div class="player" id="mainPlayer" onclick="toggleExpandPlayer(event)">
+  <div class="player-grabber" title="Click to expand player"></div>
   <div class="expanded-bg" id="expandedBg"></div>
   <div class="wave-container">
     <div class="wave"></div>

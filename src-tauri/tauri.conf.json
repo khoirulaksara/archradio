@@ -14,14 +14,14 @@
     "windows": [
       {
         "title": "Arch Radio",
-        "width": 320,
-        "height": 500,
+        "width": 340,
+        "height": 580,
         "resizable": false,
         "maximizable": false,
         "fullscreen": false,
         "decorations": false,
         "alwaysOnTop": false,
-
+        "shadow": false,
         "transparent": true,
         "userAgent": "Arch Radio",
         "additionalBrowserArgs": "--disable-features=HardwareMediaKeyHandling"

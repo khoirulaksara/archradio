@@ -164,9 +164,9 @@ fn position_island_window(window: &tauri::WebviewWindow, expanded: bool) {
         let scale_factor = monitor.scale_factor();
 
         let (logical_w, logical_h, radius) = if expanded {
-            (356.0, 146.0, 26.0)
+            (360.0, 152.0, 28.0)
         } else {
-            (248.0, 40.0, 20.0)
+            (252.0, 40.0, 20.0)
         };
 
         let logical_size = tauri::LogicalSize::new(logical_w, logical_h);
@@ -176,6 +176,7 @@ fn position_island_window(window: &tauri::WebviewWindow, expanded: bool) {
         let x = work_area.position.x + ((work_area.size.width as i32 - physical_size.width as i32) / 2);
         let y = work_area.position.y + top_margin;
 
+        let _ = window.set_shadow(false);
         let _ = window.set_size(physical_size);
         let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
         apply_native_glass(window, radius);
@@ -209,10 +210,11 @@ async fn set_widget_mode(window: tauri::WebviewWindow, state: tauri::State<'_, A
             
             let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
         }
-        apply_native_glass(&window, 16.0);
+        apply_native_glass(&window, 18.0);
     } else {
-        let _ = window.set_size(tauri::LogicalSize::new(320.0, 560.0));
+        let _ = window.set_size(tauri::LogicalSize::new(340.0, 580.0));
         let _ = window.set_decorations(false);
+        let _ = window.set_shadow(false);
         let _ = window.set_skip_taskbar(false);
         let _ = window.set_resizable(false);
 
@@ -227,7 +229,7 @@ async fn set_widget_mode(window: tauri::WebviewWindow, state: tauri::State<'_, A
         } else {
             let _ = window.center();
         }
-        apply_native_glass(&window, 20.0);
+        apply_native_glass(&window, 24.0);
     }
     Ok(())
 }
@@ -253,8 +255,9 @@ async fn set_island_mode(
         position_island_window(&window, false);
     } else {
         // Keluar dari Dynamic Island mode, kembalikan ukuran dan posisi semula
-        let _ = window.set_size(tauri::LogicalSize::new(320.0, 560.0));
+        let _ = window.set_size(tauri::LogicalSize::new(340.0, 580.0));
         let _ = window.set_decorations(false);
+        let _ = window.set_shadow(false);
         let _ = window.set_skip_taskbar(false);
         let _ = window.set_resizable(false);
 
@@ -267,7 +270,7 @@ async fn set_island_mode(
         } else {
             let _ = window.center();
         }
-        apply_native_glass(&window, 20.0);
+        apply_native_glass(&window, 24.0);
     }
     Ok(())
 }
@@ -601,19 +604,20 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             smtc::init_smtc(app.handle().clone());
 
-            // FIX: Pastikan jendela selalu Frameless (tanpa bar ganda) setiap startup
+            // FIX: Pastikan jendela selalu Frameless (tanpa bar ganda & tanpa shadow kotak) setiap startup
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_decorations(false);
+                let _ = window.set_shadow(false);
                 
                 let size = window.outer_size().unwrap_or_default();
                 if size.width < 400 && size.height < 150 {
-                    let _ = window.set_size(tauri::LogicalSize::new(320.0, 560.0));
+                    let _ = window.set_size(tauri::LogicalSize::new(340.0, 580.0));
                     let _ = window.set_always_on_top(false);
                     let _ = window.set_skip_taskbar(false);
                     let _ = window.set_resizable(false);
                     let _ = window.center();
                 }
-                apply_native_glass(&window, 20.0);
+                apply_native_glass(&window, 24.0);
             }
 
 

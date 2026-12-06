@@ -741,10 +741,12 @@ function applySettingsState() {
   if (settings.island) {
     document.body.classList.remove('compact-mode');
     isCompact = false;
-    document.body.classList.toggle('island-expanded', !!settings.islandPinned);
+    isIslandOpen = !!settings.islandPinned;
+    document.body.classList.toggle('island-open', isIslandOpen);
     syncDynamicIslandUI();
   } else {
-    document.body.classList.remove('island-expanded');
+    isIslandOpen = false;
+    document.body.classList.remove('island-open');
   }
 
   updateNormalizerState();
@@ -934,8 +936,9 @@ let isCompact = false;
 async function toggleCompactMode(enabled) {
   if (enabled && appSettings.island) {
     appSettings.island = false;
+    isIslandOpen = false;
     localStorage.setItem('radioSettings', JSON.stringify(appSettings));
-    document.body.classList.remove('island-mode', 'island-expanded');
+    document.body.classList.remove('island-mode', 'island-open');
     const islandCheckbox = document.getElementById("settingIsland");
     if (islandCheckbox) islandCheckbox.checked = false;
   }
@@ -975,26 +978,31 @@ async function toggleCompactMode(enabled) {
 
 
 
-function toggleSearch() {
-  const container = document.getElementById("searchContainer");
-  container.classList.toggle("active");
-  if (container.classList.contains("active")) {
-    document.getElementById("searchInput").focus();
+function updateFavoritesCountBadge() {
+  const badge = document.getElementById("favCountBadge");
+  if (badge) badge.innerText = favorites.length;
+}
+
+function setViewMode(favOnly) {
+  showFavoritesOnly = !!favOnly;
+  const tabAll = document.getElementById("tabAll");
+  const tabFav = document.getElementById("tabFav");
+  if (tabAll) tabAll.classList.toggle("active", !showFavoritesOnly);
+  if (tabFav) tabFav.classList.toggle("active", showFavoritesOnly);
+
+  const cityDropdown = document.getElementById("cityDropdown");
+  if (cityDropdown) {
+    cityDropdown.style.opacity = showFavoritesOnly ? "0.45" : "1";
+    cityDropdown.style.pointerEvents = showFavoritesOnly ? "none" : "auto";
   }
+
+  currentPage = 1;
+  hasMoreStations = !showFavoritesOnly;
+  load(1, false);
 }
 
 function toggleFavoritesMode() {
-  showFavoritesOnly = !showFavoritesOnly;
-  const btn = document.getElementById("favToggleBtn");
-  if (showFavoritesOnly) {
-    btn.classList.add('active-fav');
-    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>';
-  } else {
-    btn.classList.remove('active-fav');
-    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>';
-  }
-  currentPage = 1;
-  load(currentPage);
+  setViewMode(!showFavoritesOnly);
 }
 
 function isFavorite(id) {
@@ -1009,9 +1017,10 @@ function toggleFavorite(e, radioData) {
     favorites.push(radioData);
   }
   localStorage.setItem('radioFavorites', JSON.stringify(favorites));
+  updateFavoritesCountBadge();
   
   if (showFavoritesOnly) {
-    load(currentPage); // refresh list if we removed item
+    load(1, false); // refresh list if we removed item
   } else {
     renderPage(); // just update icons
   }
@@ -1232,7 +1241,8 @@ function setOfflineBanner(visible, text = "Offline cache") {
 function retryLiveLoad() {
   citiesLoaded = false;
   isLoadingStations = false;
-  load(currentPage);
+  isLoadingMore = false;
+  load(1, false);
 }
 
 function renderCitiesIntoOptions(options, res) {
@@ -1402,6 +1412,8 @@ window.addEventListener('click', (e) => {
 });
 
 let isLoadingStations = false;
+let isLoadingMore = false;
+let hasMoreStations = true;
 
 async function fetchFromAPI(page, limit, query = "") {
   let params = `page=${page}&limit=${limit}`;
@@ -1433,73 +1445,108 @@ async function fetchFromAPI(page, limit, query = "") {
   }
 }
 
-async function load(page) {
-  if (isLoadingStations) return;
-  isLoadingStations = true;
-
-  const listEl = document.getElementById("list");
-  if (!listEl) { 
-    isLoadingStations = false; 
-    return; 
+async function load(page = 1, append = false) {
+  if (append) {
+    if (isLoadingMore || isLoadingStations || !hasMoreStations) return;
+    isLoadingMore = true;
+  } else {
+    if (isLoadingStations) return;
+    isLoadingStations = true;
+    currentPage = page;
+    hasMoreStations = !showFavoritesOnly;
   }
 
-  listEl.innerHTML = `
-    <div class="loader-container">
-      <div class="premium-loader"></div>
-      <div style="font-size:12px; opacity:0.6; margin-top:10px">Loading stations...</div>
-    </div>`;
-  
+  const listEl = document.getElementById("list");
+  if (!listEl) {
+    isLoadingStations = false;
+    isLoadingMore = false;
+    return;
+  }
+
+  if (!append) {
+    listEl.scrollTop = 0;
+    listEl.innerHTML = `
+      <div class="loader-container">
+        <div class="premium-loader"></div>
+        <div style="font-size:12px; opacity:0.6; margin-top:10px">Loading stations...</div>
+      </div>`;
+  } else {
+    const loadMoreBtn = document.getElementById("loadMoreBtn");
+    if (loadMoreBtn) {
+      loadMoreBtn.disabled = true;
+      loadMoreBtn.innerText = "Loading more...";
+    }
+  }
+
+  const prevScrollTop = listEl.scrollTop;
+
   try {
     if (showFavoritesOnly) {
       setOfflineBanner(false);
-      const filtered = searchQuery 
-        ? favorites.filter(f => f && f.name && f.name.toLowerCase().includes(searchQuery.toLowerCase()))
-        : favorites;
-      
-      const start = (page - 1) * limitPerPage;
-      currentRadios = filtered.slice(start, start + limitPerPage);
-      const nextBtn = document.getElementById("nextPage");
-      if (nextBtn) nextBtn.disabled = start + limitPerPage >= filtered.length;
+      const filtered = searchQuery
+        ? favorites.filter(f =>
+            f &&
+            ((f.name && f.name.toLowerCase().includes(searchQuery.toLowerCase())) ||
+             (f.city && f.city.toLowerCase().includes(searchQuery.toLowerCase())))
+          )
+        : [...favorites];
+      currentRadios = filtered;
+      hasMoreStations = false;
     } else {
       const cacheKey = getStationCacheKey(page, limitPerPage, searchQuery, currentCity);
       const response = await fetchFromAPI(page, limitPerPage, searchQuery);
-      
-      // Support both {data: []} and []
-      currentRadios = (response && response.data) || (Array.isArray(response) ? response : []);
-      
-      if (!Array.isArray(currentRadios)) {
-        currentRadios = [];
-      }
+      const batch = (response && response.data) || (Array.isArray(response) ? response : []);
+      const cleanBatch = Array.isArray(batch) ? batch : [];
 
-      if (currentRadios.length > 0) {
-        saveStationsToCache(cacheKey, currentRadios);
+      if (cleanBatch.length > 0) {
+        saveStationsToCache(cacheKey, cleanBatch);
       }
       setOfflineBanner(false);
-      
-      const nextBtn = document.getElementById("nextPage");
-      if (nextBtn) nextBtn.disabled = currentRadios.length < limitPerPage;
+
+      if (append) {
+        const existingIds = new Set(currentRadios.map(r => r && r.id));
+        const uniqueNew = cleanBatch.filter(r => r && r.id && !existingIds.has(r.id));
+        currentRadios = [...currentRadios, ...uniqueNew];
+        hasMoreStations = cleanBatch.length >= limitPerPage && uniqueNew.length > 0;
+      } else {
+        currentRadios = cleanBatch;
+        hasMoreStations = cleanBatch.length >= limitPerPage;
+      }
     }
+
     renderPage();
+    if (append) listEl.scrollTop = prevScrollTop;
   } catch (e) {
     console.error("Load error:", e);
     const errMsg = formatErrorMessage(e);
 
-    // Fallback to local station cache if API is unreachable
     const cacheKey = getStationCacheKey(page, limitPerPage, searchQuery, currentCity);
     const cached = !showFavoritesOnly ? getStationsFromCache(cacheKey, page, limitPerPage, searchQuery, currentCity) : null;
 
     if (cached && cached.stations.length > 0) {
-      currentRadios = cached.stations;
-      const nextBtn = document.getElementById("nextPage");
-      if (nextBtn) nextBtn.disabled = !cached.hasMore;
+      if (append) {
+        const existingIds = new Set(currentRadios.map(r => r && r.id));
+        const uniqueNew = cached.stations.filter(r => r && r.id && !existingIds.has(r.id));
+        currentRadios = [...currentRadios, ...uniqueNew];
+        hasMoreStations = cached.hasMore && uniqueNew.length > 0;
+      } else {
+        currentRadios = cached.stations;
+        hasMoreStations = cached.hasMore;
+      }
       setOfflineBanner(true, "Offline cache — API unreachable");
       renderPage();
-      showToast("API unreachable — using local cache");
+      if (append) listEl.scrollTop = prevScrollTop;
+      if (!append) showToast("API unreachable — using local cache");
+    } else if (append) {
+      hasMoreStations = false;
+      renderPage();
+      listEl.scrollTop = prevScrollTop;
+      showToast("No more stations available");
     } else {
       setOfflineBanner(false);
       const safeErr = errMsg.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       const favBtnHtml = favorites.length > 0
-        ? `<button class="page-btn" style="margin-top:8px; margin-left:6px" onclick="isLoadingStations=false; if(!showFavoritesOnly) toggleFavoritesMode();">Favorites (${favorites.length})</button>`
+        ? `<button class="page-btn" style="margin-top:8px; margin-left:6px" onclick="isLoadingStations=false; setViewMode(true);">Favorites (${favorites.length})</button>`
         : '';
       listEl.innerHTML = `
         <div class="loading" style="color:#ef4444; padding: 0 16px; text-align: center;">
@@ -1507,29 +1554,42 @@ async function load(page) {
           <div style="font-size:11px; opacity:0.75; margin-top:6px; word-break: break-word;">${safeErr}</div>
           <div style="font-size:10px; opacity:0.55; margin-top:4px; color: var(--text-muted);">Check internet connection or DNS/VPN</div>
           <div style="margin-top:14px;">
-            <button class="page-btn" onclick="isLoadingStations=false; load(${page})">Retry</button>${favBtnHtml}
+            <button class="page-btn" onclick="isLoadingStations=false; load(1, false)">Retry</button>${favBtnHtml}
           </div>
         </div>`;
     }
   } finally {
     isLoadingStations = false;
+    isLoadingMore = false;
   }
 }
 
+async function loadMoreStations() {
+  if (showFavoritesOnly || !hasMoreStations || isLoadingStations || isLoadingMore) return;
+  currentPage += 1;
+  await load(currentPage, true);
+}
+
+// Infinite scroll listener on station list
+const stationListEl = document.getElementById("list");
+if (stationListEl) {
+  stationListEl.addEventListener("scroll", () => {
+    if (showFavoritesOnly || !hasMoreStations || isLoadingStations || isLoadingMore) return;
+    if (stationListEl.scrollTop + stationListEl.clientHeight >= stationListEl.scrollHeight - 70) {
+      loadMoreStations();
+    }
+  });
+}
+
 function renderPage() {
-  const list = document.getElementById("list")
+  const list = document.getElementById("list");
   if (!list) return;
-  list.innerHTML = ""
+  list.innerHTML = "";
+  updateFavoritesCountBadge();
 
   if (!Array.isArray(currentRadios) || currentRadios.length === 0) {
-    list.innerHTML = `<div class="loading">${showFavoritesOnly ? "No favorites found" : "No stations found"}</div>`
-    const pageInfo = document.getElementById("pageInfo");
-    if (pageInfo) pageInfo.innerText = `Page ${currentPage}`;
-    const prevBtn = document.getElementById("prevPage");
-    if (prevBtn) prevBtn.disabled = true;
-    const nextBtn = document.getElementById("nextPage");
-    if (nextBtn) nextBtn.disabled = true;
-    return
+    list.innerHTML = `<div class="loading">${showFavoritesOnly ? "No favorites yet — tap ♥ on any station" : "No stations found"}</div>`;
+    return;
   }
 
   // Sort: Online (1) > Unknown (undefined) > Offline (0)
@@ -1540,7 +1600,6 @@ function renderPage() {
   });
 
   sortedRadios.forEach((r) => {
-    // If multiple streams, render each as a separate item
     const streamsToRender = (r.streams && r.streams.length > 1) ? r.streams : [ { url: r.stream } ];
     
     streamsToRender.forEach((stream, sIdx) => {
@@ -1548,11 +1607,9 @@ function renderPage() {
       const isActive = playingRadio && playingRadio.id === r.id && playingRadio.currentStreamIndex === sIdx;
       const isFav = isFavorite(r.id);
       
-      // Status from local tracking
       const statusVal = stationStatus[r.id];
       let statusClass = 'unknown';
       let statusLabel = 'Checking...';
-      
       if (statusVal === 1) {
         statusClass = 'online';
         statusLabel = 'Online';
@@ -1561,19 +1618,18 @@ function renderPage() {
         statusLabel = 'Offline';
       }
 
-      const div = document.createElement("div")
-      div.className = `item ${isActive ? 'active' : ''}`
+      const div = document.createElement("div");
+      div.className = `item ${isActive ? 'active' : ''}`;
       
-      // Find index in ORIGINAL currentRadios for play()
       const origIdx = currentRadios.findIndex(rad => rad && rad.id === r.id);
-      div.onclick = () => play(origIdx, sIdx)
+      div.onclick = () => play(origIdx, sIdx);
       
       const imgSrc = r.logo || fallbackImage;
-      const imgHtml = `<img src="${imgSrc}" loading="lazy" onload="this.style.opacity=1" onerror="this.src='${fallbackImage}'" style="opacity:0; transition: opacity 0.5s ease;">`
+      const imgHtml = `<img src="${imgSrc}" loading="lazy" onload="this.style.opacity=1" onerror="this.src='${fallbackImage}'" style="opacity:0; transition: opacity 0.4s ease;">`;
       const heartFill = isFav ? 'currentColor' : 'none';
       const heartColor = isFav ? 'var(--heart-color)' : 'currentColor';
+      const cityHtml = r.city ? `<div class="item-city-sub">${r.city}</div>` : '';
       
-      // Clean string for JSON
       const radioJson = JSON.stringify(r).replace(/"/g, '&quot;');
       
       div.innerHTML = `
@@ -1583,6 +1639,7 @@ function renderPage() {
             <div class="status-dot ${statusClass}" title="${statusLabel}"></div>
             <div class="item-name">${r.name}${streamLabel}</div>
           </div>
+          ${cityHtml}
           <div class="item-status">Playing</div>
         </div>
         <div class="bars">
@@ -1593,22 +1650,25 @@ function renderPage() {
         <button class="fav-btn ${isFav ? 'favorited' : ''}" onclick="toggleFavorite(event, ${radioJson})">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="${heartFill}" stroke="${heartColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
         </button>
-      `
-      list.appendChild(div)
+      `;
+      list.appendChild(div);
     });
-  })
+  });
 
-  const pageInfo = document.getElementById("pageInfo");
-  if (pageInfo) pageInfo.innerText = `Page ${currentPage}`;
-  const prevBtn = document.getElementById("prevPage");
-  if (prevBtn) prevBtn.disabled = currentPage === 1;
-}
-
-async function changePage(dir) {
-  const newPage = currentPage + dir
-  if (newPage >= 1) {
-    currentPage = newPage
-    await load(currentPage)
+  // Footer: Load More button or End-of-list indicator
+  if (!showFavoritesOnly) {
+    const footer = document.createElement("div");
+    footer.className = "load-more-footer";
+    if (hasMoreStations) {
+      footer.innerHTML = `
+        <button class="load-more-btn" id="loadMoreBtn" onclick="loadMoreStations()">
+          <span>Load more stations</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>`;
+    } else {
+      footer.innerHTML = `<div class="load-more-end">Showing all ${currentRadios.length} stations</div>`;
+    }
+    list.appendChild(footer);
   }
 }
 
@@ -1951,47 +2011,31 @@ function toggle(e) {
 
 async function next(e) {
   if (e) e.stopPropagation();
-  if (!playingRadio) return;
-  
-  const nextIndex = playingRadio.indexOnPage + 1;
-  if (nextIndex < limitPerPage) {
-    if (currentPage === playingRadio.page) {
-      if (currentRadios[nextIndex]) play(nextIndex);
-    } else {
-      currentPage = playingRadio.page;
-      await load(currentPage);
-      if (currentRadios[nextIndex]) play(nextIndex);
-    }
-  } else {
-    currentPage = playingRadio.page + 1;
-    await load(currentPage);
-    if (currentRadios.length > 0) {
-      play(0);
+  if (!playingRadio || !Array.isArray(currentRadios) || currentRadios.length === 0) return;
+
+  let currentIdx = currentRadios.findIndex(r => r && r.id === playingRadio.id);
+  if (currentIdx === -1) currentIdx = typeof playingRadio.indexOnPage === 'number' ? playingRadio.indexOnPage : -1;
+
+  const nextIdx = currentIdx + 1;
+  if (nextIdx < currentRadios.length) {
+    play(nextIdx);
+  } else if (!showFavoritesOnly && hasMoreStations) {
+    await loadMoreStations();
+    if (nextIdx < currentRadios.length) {
+      play(nextIdx);
     }
   }
 }
 
 async function prev(e) {
   if (e) e.stopPropagation();
-  if (!playingRadio) return;
-  
-  if (playingRadio.indexOnPage > 0) {
-    const prevIndex = playingRadio.indexOnPage - 1;
-    if (currentPage === playingRadio.page) {
-      play(prevIndex);
-    } else {
-      currentPage = playingRadio.page;
-      await load(currentPage);
-      play(prevIndex);
-    }
-  } else {
-    if (playingRadio.page > 1) {
-      currentPage = playingRadio.page - 1;
-      await load(currentPage);
-      if (currentRadios.length > 0) {
-        play(currentRadios.length - 1);
-      }
-    }
+  if (!playingRadio || !Array.isArray(currentRadios) || currentRadios.length === 0) return;
+
+  let currentIdx = currentRadios.findIndex(r => r && r.id === playingRadio.id);
+  if (currentIdx === -1) currentIdx = typeof playingRadio.indexOnPage === 'number' ? playingRadio.indexOnPage : 0;
+
+  if (currentIdx > 0) {
+    play(currentIdx - 1);
   }
 }
 
@@ -2233,6 +2277,7 @@ setTimeout(() => {
 document.getElementById("settingsOverlay").classList.remove("active");
 document.getElementById("mainPlayer").classList.remove("expanded");
 
+updateFavoritesCountBadge();
 initGeolocation();
 
 // Disable Context Menu
@@ -2570,8 +2615,9 @@ function handleImportFavoritesFile(event) {
 
       if (addedCount > 0) {
         localStorage.setItem('radioFavorites', JSON.stringify(favorites));
+        updateFavoritesCountBadge();
         if (showFavoritesOnly) {
-          load(1);
+          load(1, false);
         } else {
           renderPage();
         }
@@ -2593,6 +2639,7 @@ function handleImportFavoritesFile(event) {
 // ==========================================
 let lastIslandMeta = "";
 let islandHoverTimeout = null;
+let isIslandOpen = false;
 
 function syncDynamicIslandUI(liveMeta = null) {
   if (typeof liveMeta === 'string') {
@@ -2674,29 +2721,53 @@ function exitIslandToFull(e) {
 
 function setIslandExpandedState(expanded) {
   if (!appSettings.island) return;
-  document.body.classList.toggle('island-expanded', expanded);
+  if (isIslandOpen === expanded) return;
+  isIslandOpen = expanded;
+  document.body.classList.toggle('island-open', expanded);
   if (window.__TAURI__) {
     window.__TAURI__.core.invoke('set_island_expanded', { expanded }).catch(console.error);
   }
 }
 
-document.addEventListener('mouseenter', () => {
-  if (appSettings.island) {
-    if (appSettings.islandPinned) return;
-    if (islandHoverTimeout) clearTimeout(islandHoverTimeout);
-    setIslandExpandedState(true);
+function handleIslandPointerEnter() {
+  if (!appSettings.island) return;
+  if (islandHoverTimeout) {
+    clearTimeout(islandHoverTimeout);
+    islandHoverTimeout = null;
   }
-});
+  setIslandExpandedState(true);
+}
 
-document.addEventListener('mouseleave', () => {
-  if (appSettings.island) {
-    if (appSettings.islandPinned) return;
-    if (islandHoverTimeout) clearTimeout(islandHoverTimeout);
-    islandHoverTimeout = setTimeout(() => {
-      setIslandExpandedState(false);
-    }, 350);
+function handleIslandPointerLeave() {
+  if (!appSettings.island || appSettings.islandPinned) return;
+  if (islandHoverTimeout) clearTimeout(islandHoverTimeout);
+  islandHoverTimeout = setTimeout(() => {
+    setIslandExpandedState(false);
+  }, 380);
+}
+
+const dynamicIslandEl = document.getElementById("dynamicIsland");
+if (dynamicIslandEl) {
+  dynamicIslandEl.addEventListener('mouseenter', handleIslandPointerEnter);
+  dynamicIslandEl.addEventListener('pointerenter', handleIslandPointerEnter);
+  dynamicIslandEl.addEventListener('mousemove', () => {
+    if (appSettings.island && !isIslandOpen) {
+      handleIslandPointerEnter();
+    }
+  });
+  dynamicIslandEl.addEventListener('mouseleave', handleIslandPointerLeave);
+
+  const islandPillEl = dynamicIslandEl.querySelector('.island-pill');
+  if (islandPillEl) {
+    islandPillEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleIslandPointerEnter();
+    });
   }
-});
+}
+
+document.addEventListener('mouseenter', handleIslandPointerEnter);
+document.addEventListener('mouseleave', handleIslandPointerLeave);
 
 window.addEventListener('blur', () => {
   if (appSettings.island) {
