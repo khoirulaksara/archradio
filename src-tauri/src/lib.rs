@@ -155,16 +155,17 @@ async fn set_widget_mode(window: tauri::WebviewWindow, state: tauri::State<'_, A
         let _ = window.set_skip_taskbar(true);
         let _ = window.set_resizable(false);
         
-        // Position at bottom right for widget
+        // Position at bottom right for widget (respecting taskbar / macOS Dock & Menu Bar)
         if let Ok(Some(monitor)) = window.primary_monitor() {
-            let screen_size = monitor.size();
+            let work_area = monitor.work_area();
             let scale_factor = monitor.scale_factor();
             let window_size = tauri::LogicalSize::new(300.0, 66.0).to_physical::<u32>(scale_factor);
+            let margin = (20.0 * scale_factor) as i32;
             
-            let x = screen_size.width - window_size.width - 20;
-            let y = screen_size.height - window_size.height - 57; 
+            let x = work_area.position.x + work_area.size.width as i32 - window_size.width as i32 - margin;
+            let y = work_area.position.y + work_area.size.height as i32 - window_size.height as i32 - margin;
             
-            let _ = window.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+            let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
         }
     } else {
         let _ = window.set_size(tauri::LogicalSize::new(320.0, 560.0));
@@ -448,10 +449,7 @@ pub fn run() {
             let compact_i = build_item(app, "toggle_compact", "Compact Mode", load_icon(app, "compact.png"))?;
             
             // Item Header (Arch Radio) - Tetap enabled agar warna muncul, tapi tidak diberi fungsi
-            let header_i = IconMenuItemBuilder::with_id("header", "Arch Radio")
-                .icon(load_icon(app, "32x32.png").unwrap())
-                .enabled(true) 
-                .build(app)?;
+            let header_i = build_item(app, "header", "Arch Radio", load_icon(app, "32x32.png"))?;
 
             let menu = Menu::with_items(app, &[
                 &header_i,
@@ -516,6 +514,17 @@ pub fn run() {
 
 
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app_handle, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                if let Some(window) = app_handle.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app_handle, event);
+        });
 }

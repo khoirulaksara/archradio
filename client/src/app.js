@@ -1644,7 +1644,19 @@ async function prev(e) {
 let smtcUpdateTimeout = null;
 function updateSMTC(title, artist, logo) {
   clearTimeout(smtcUpdateTimeout);
-  smtcUpdateTimeout = setTimeout(() => {
+  smtcUpdateTimeout = setTimeout(async () => {
+    if ("mediaSession" in navigator) {
+      const artSrc = await getAsDataURL(logo);
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: title,
+        artist: artist,
+        album: "Arch Radio",
+        artwork: [
+          { src: artSrc, sizes: '128x128', type: 'image/png' },
+          { src: artSrc, sizes: '512x512', type: 'image/png' }
+        ]
+      });
+    }
     if (window.__TAURI__) {
       window.__TAURI__.core.invoke('update_smtc_metadata', {
         title: title,
@@ -1811,6 +1823,7 @@ audio.addEventListener('playing', () => {
 
   updatePlayerUI();
 
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
   if (window.__TAURI__) window.__TAURI__.core.invoke('update_smtc_status', { playing: true });
 });
 
@@ -1825,6 +1838,7 @@ audio.addEventListener('error', () => {
 audio.onpause = () => { 
   isPlaying = false; 
   updatePlayerUI(); 
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
   if (window.__TAURI__) window.__TAURI__.core.invoke('update_smtc_status', { playing: false });
 }
 audio.onended = () => { next(); }

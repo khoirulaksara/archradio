@@ -4,12 +4,46 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
-  release:
-    permissions:
-      contents: write
-    runs-on: windows-latest
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.VERSION }}
+      tag: ${{ steps.version.outputs.TAG }}
+
+    steps:
+      - name: Generate Version
+        id: version
+        run: |
+          MAJOR=$(date +'%y')
+          MINOR=$(date +'%-m')
+          VERSION="${MAJOR}.${MINOR}.${{ github.run_number }}"
+          echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "TAG=v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Prepared release version: ${VERSION} (tag: v${VERSION})"
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x86_64
+            os: windows-latest
+            rust_target: ""
+            arch: x86_64
+          - platform: darwin-aarch64
+            os: macos-latest
+            rust_target: aarch64-apple-darwin
+            arch: aarch64
+          - platform: darwin-x86_64
+            os: macos-latest
+            rust_target: x86_64-apple-darwin
+            arch: x86_64
+
+    runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@v4
@@ -26,132 +60,234 @@ jobs:
 
       - name: Rust setup
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
 
-      - name: Generate Version
-        id: version
-        shell: pwsh
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Sync Version
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          $major = (Get-Date).Year % 100
-          $minor = (Get-Date).Month
-          $version = "$major.$minor.${{ github.run_number }}"
-          echo "VERSION=$version" >> $env:GITHUB_OUTPUT
+          node -e '
+            const fs = require("fs");
+            const v = process.env.RELEASE_VERSION;
+            const conf = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
+            conf.version = v;
+            fs.writeFileSync("src-tauri/tauri.conf.json", JSON.stringify(conf, null, 2) + "\n");
+            const cargo = fs.readFileSync("src-tauri/Cargo.toml", "utf8")
+              .replace(/^version = ".*"/m, `version = "${v}"`);
+            fs.writeFileSync("src-tauri/Cargo.toml", cargo);
+          '
 
-          # Update tauri.conf.json
-          $config = Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json
-          $config.version = $version
-          $config | ConvertTo-Json -Depth 10 | Set-Content src-tauri/tauri.conf.json
-
-          # Update Cargo.toml
-          $cargo = Get-Content src-tauri/Cargo.toml
-          $cargo = $cargo -replace '^version = ".*"', "version = `"$version`""
-          Set-Content src-tauri/Cargo.toml $cargo
-
-      - name: Generate Changelog
-        id: changelog
-        shell: pwsh
-        run: |
-          $commits = git log $(git describe --tags --abbrev=0 2>$null || git rev-list --max-parents=0 HEAD)..HEAD --pretty=format:"%s"
-          $feats = $commits | Where-Object { $_ -match '^feat' }
-          $fixes = $commits | Where-Object { $_ -match '^fix' }
-          $others = $commits | Where-Object { $_ -notmatch '^(feat|fix)' }
-
-          $body = "## Release v${{ steps.version.outputs.VERSION }}`n`n"
-          if ($feats) { $body += "### 🚀 Features`n" + ($feats -join "`n") + "`n`n" }
-          if ($fixes) { $body += "### 🛠️ Fixes`n" + ($fixes -join "`n") + "`n`n" }
-          if ($others) { $body += "### 📝 Others`n" + ($others -join "`n") + "`n`n" }
-
-          $body | Set-Content changelog.md
-          $content = Get-Content changelog.md -Raw
-          $content = $content -replace "`n", "%0A" -replace "`r", ""
-          echo "BODY=$content" >> $env:GITHUB_OUTPUT
-
-      - name: Build Tauri App
+      - name: Build Tauri App (Windows)
+        if: runner.os == 'Windows'
         shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
+          CI: true
         run: |
           echo "Signing env check: KEY length=$($env:TAURI_SIGNING_PRIVATE_KEY.Length)"
           npx tauri build --verbose
 
-      - name: Collect Artifacts and Create Release
+      - name: Build Tauri App (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
+          CI: true
+        run: |
+          echo "Signing env check: KEY length=${#TAURI_SIGNING_PRIVATE_KEY}"
+          npx tauri build --target "${{ matrix.rust_target }}" --verbose
+
+      - name: Stage Windows Artifacts
+        if: runner.os == 'Windows'
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          $version = "${{ steps.version.outputs.VERSION }}"
-          $tag = "v$version"
+          $version = $env:RELEASE_VERSION
           $bundleDir = "src-tauri/target/release/bundle"
+          $stageDir = "release-staging"
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
-          # List all files for debugging
           Get-ChildItem -Path $bundleDir -Recurse | Select-Object FullName | Format-List
 
-          # Find signature files
           $sigFiles = Get-ChildItem -Path $bundleDir -Filter "*.sig" -Recurse | Where-Object { $_.Name -notlike "*.zip.sig" }
           echo "Found $($sigFiles.Count) signature file(s)"
-
           if ($sigFiles.Count -eq 0) {
             Write-Error "No .sig files found! Signing failed."
             exit 1
           }
 
-          # Prefer MSI sig, fallback to NSIS sig
           $msiSig = $sigFiles | Where-Object { $_.Name -like "*.msi.sig" } | Select-Object -First 1
           $nsisExeSig = $sigFiles | Where-Object { $_.Name -like "*.exe.sig" } | Select-Object -First 1
-          $primarySig = if ($msiSig) { $msiSig } else { $nsisExeSig }
-          $sigContent = Get-Content $primarySig.FullName -Raw
 
-          # Find MSI installer
           $msiFile = Get-ChildItem -Path $bundleDir -Filter "*.msi" -Recurse | Where-Object { $_.Name -notlike "*.zip" } | Select-Object -First 1
           $nsisFile = Get-ChildItem -Path $bundleDir -Filter "*-setup.exe" -Recurse | Select-Object -First 1
 
-          echo "MSI: $($msiFile.FullName)"
-          echo "NSIS: $($nsisFile.FullName)"
-          echo "SIG: $($primarySig.FullName)"
+          if (-not $msiFile -or -not $nsisFile -or -not $msiSig -or -not $nsisExeSig) {
+            Write-Error "Missing expected MSI/NSIS installers or signatures."
+            exit 1
+          }
 
-          # Determine URL filenames (GitHub replaces spaces with dots)
-          $msiGhName = $msiFile.Name -replace " ", "."
-          $msiUrl = "https://github.com/khoirulaksara/archradio/releases/download/$tag/$msiGhName"
-          $msiSigContent = Get-Content $msiSig.FullName -Raw
+          Copy-Item $msiFile.FullName $stageDir
+          Copy-Item $nsisFile.FullName $stageDir
 
-          $nsisGhName = $nsisFile.Name -replace " ", "."
-          $nsisUrl = "https://github.com/khoirulaksara/archradio/releases/download/$tag/$nsisGhName"
-          $nsisSigContent = Get-Content $nsisExeSig.FullName -Raw
-
-          # Copy portable exe
           $portableName = "Arch-Radio-v$version-Portable.exe"
           $portableExe = "src-tauri/target/release/archradio.exe"
-          Copy-Item $portableExe $portableName -ErrorAction SilentlyContinue
+          if (Test-Path $portableExe) {
+            Copy-Item $portableExe (Join-Path $stageDir $portableName)
+          }
 
-          $portableUrl = "https://github.com/khoirulaksara/archradio/releases/download/$tag/$portableName"
+          $meta = @{
+            platform = "windows-x86_64"
+            msi_file = $msiFile.Name
+            msi_sig = (Get-Content $msiSig.FullName -Raw).Trim()
+            nsis_file = $nsisFile.Name
+            nsis_sig = (Get-Content $nsisExeSig.FullName -Raw).Trim()
+            portable_file = $portableName
+          } | ConvertTo-Json -Depth 5
 
-          # Build latest.json with both MSI, NSIS, and Portable entries
-          $pub_date = (Get-Date -Format "yyyy-MM-ddTHH:mm:ssZ")
-          $latestJson = @{
-            version  = $version
-            notes    = "Release $tag"
-            pub_date = $pub_date
-            platforms = @{
-              "windows-x86_64" = @{
-                signature = $msiSigContent.Trim()
-                url       = $msiUrl
-              }
-              "windows-x86_64-nsis" = @{
-                signature = $nsisSigContent.Trim()
-                url       = $nsisUrl
+          $meta | Set-Content (Join-Path $stageDir "meta-windows-x86_64.json")
+
+      - name: Stage macOS Artifacts
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+          RUST_TARGET: ${{ matrix.rust_target }}
+        run: |
+          BUNDLE_DIR="src-tauri/target/${RUST_TARGET}/release/bundle"
+          STAGE_DIR="release-staging"
+          mkdir -p "$STAGE_DIR"
+
+          echo "Bundle contents:"
+          find "$BUNDLE_DIR" -maxdepth 3
+
+          DMG_FILE=$(find "$BUNDLE_DIR/dmg" -maxdepth 1 -name "*.dmg" | head -n 1)
+          TAR_FILE=$(find "$BUNDLE_DIR/macos" -maxdepth 1 -name "*.app.tar.gz" | head -n 1)
+          SIG_FILE=$(find "$BUNDLE_DIR/macos" -maxdepth 1 -name "*.app.tar.gz.sig" | head -n 1)
+
+          if [ -z "$DMG_FILE" ] || [ -z "$TAR_FILE" ] || [ -z "$SIG_FILE" ]; then
+            echo "Error: Missing macOS build artifacts (DMG=$DMG_FILE, TAR=$TAR_FILE, SIG=$SIG_FILE)"
+            exit 1
+          fi
+
+          DMG_OUT="Arch-Radio-v${RELEASE_VERSION}-macos-${ARCH}.dmg"
+          TAR_OUT="Arch-Radio-v${RELEASE_VERSION}-macos-${ARCH}.app.tar.gz"
+
+          cp "$DMG_FILE" "${STAGE_DIR}/${DMG_OUT}"
+          cp "$TAR_FILE" "${STAGE_DIR}/${TAR_OUT}"
+
+          SIG_CONTENT=$(cat "$SIG_FILE" | tr -d '\r\n')
+
+          STAGE_DIR="$STAGE_DIR" PLATFORM="$PLATFORM" DMG_OUT="$DMG_OUT" TAR_OUT="$TAR_OUT" SIG_CONTENT="$SIG_CONTENT" node -e '
+            const fs = require("fs");
+            const meta = {
+              platform: process.env.PLATFORM,
+              dmg_file: process.env.DMG_OUT,
+              updater_file: process.env.TAR_OUT,
+              updater_sig: process.env.SIG_CONTENT
+            };
+            fs.writeFileSync(`${process.env.STAGE_DIR}/meta-${process.env.PLATFORM}.json`, JSON.stringify(meta, null, 2));
+          '
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifacts-${{ matrix.platform }}
+          path: release-staging/
+
+  publish:
+    needs: [prepare, build]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-artifacts
+
+      - name: Generate latest.json and Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p release-files
+
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+
+            const version = process.env.RELEASE_VERSION;
+            const tag = process.env.RELEASE_TAG;
+            const repo = process.env.REPO;
+            const baseUrl = `https://github.com/${repo}/releases/download/${tag}`;
+            const ghName = (name) => name.replace(/ /g, ".");
+
+            const latest = {
+              version,
+              notes: `Release ${tag}`,
+              pub_date: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+              platforms: {}
+            };
+
+            const dirs = fs.readdirSync("all-artifacts");
+            for (const dir of dirs) {
+              const fullDir = path.join("all-artifacts", dir);
+              if (!fs.statSync(fullDir).isDirectory()) continue;
+
+              for (const file of fs.readdirSync(fullDir)) {
+                const src = path.join(fullDir, file);
+                if (file.startsWith("meta-") && file.endsWith(".json")) {
+                  const meta = JSON.parse(fs.readFileSync(src, "utf8"));
+                  if (meta.platform === "windows-x86_64") {
+                    latest.platforms["windows-x86_64"] = {
+                      signature: meta.msi_sig,
+                      url: `${baseUrl}/${ghName(meta.msi_file)}`
+                    };
+                    latest.platforms["windows-x86_64-nsis"] = {
+                      signature: meta.nsis_sig,
+                      url: `${baseUrl}/${ghName(meta.nsis_file)}`
+                    };
+                    if (meta.portable_file) {
+                      latest.portable_url = `${baseUrl}/${ghName(meta.portable_file)}`;
+                    }
+                  } else if (meta.platform === "darwin-aarch64" || meta.platform === "darwin-x86_64") {
+                    latest.platforms[meta.platform] = {
+                      signature: meta.updater_sig,
+                      url: `${baseUrl}/${ghName(meta.updater_file)}`
+                    };
+                  }
+                } else {
+                  fs.copyFileSync(src, path.join("release-files", file));
+                }
               }
             }
-            portable_url = $portableUrl
-          } | ConvertTo-Json -Depth 10
-          $latestJson | Set-Content latest.json
-          echo "Generated latest.json:"
-          cat latest.json
 
-          # Create release
-          gh release create $tag `
-            --title "Arch Radio $tag" `
-            --generate-notes `
-            $msiFile.FullName `
-            $nsisFile.FullName `
-            "latest.json" `
-            $portableName
+            const jsonStr = JSON.stringify(latest, null, 2);
+            fs.writeFileSync("release-files/latest.json", jsonStr + "\n");
+            console.log("Generated latest.json:\n" + jsonStr);
+          '
+
+          echo "Files to upload to release ${RELEASE_TAG}:"
+          ls -la release-files/
+
+          gh release create "$RELEASE_TAG" \
+            --repo "$REPO" \
+            --title "Arch Radio $RELEASE_TAG" \
+            --generate-notes \
+            release-files/*
