@@ -28,9 +28,15 @@ pub fn prepare_stations(mut stations: Vec<Station>) -> Vec<Station> {
             }
         }
 
-        // 3. Fallback for logo if absolutely missing
-        if station.logo.is_empty() {
-            station.logo = "https://radio.garden/api/ara/content/channel/default/image".to_string();
+        // 3. Rewrite blocked workers.dev default logo to custom domain, or fallback if missing
+        if station.logo.starts_with("https://api-radio.kalingga.workers.dev/") {
+            station.logo = station.logo.replacen(
+                "https://api-radio.kalingga.workers.dev/",
+                "https://radio-api.serat.us/",
+                1,
+            );
+        } else if station.logo.is_empty() {
+            station.logo = "https://radio-api.serat.us/default-radio.jpg".to_string();
         }
     }
     stations

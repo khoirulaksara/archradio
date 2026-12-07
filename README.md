@@ -5,7 +5,7 @@ Cross-platform desktop radio player for **Windows** and **macOS** (Apple Silicon
 ## Features
 
 - **Cross-Platform (Windows & macOS)**: Native builds for Windows (MSI, NSIS, Portable) and macOS (Apple Silicon & Intel DMG) with automatic updates.
-- **Dynamic Island Mode**: Floating glass pill at top-center of your screen with spinning cover art and live 4-bar equalizer — expands smoothly on hover into a full playback & volume card (with Pin & one-click Full Window restore).
+- **Dynamic Island Mode**: Floating glass pill at top-center on macOS and an unobtrusive Auto-Peek top-edge lip (`9px`) on Windows (zero title bar obstruction, peeks automatically on track change, and expands smoothly on hover into a full playback & volume card).
 - **iOS 26 Liquid Glass UI**: Native macOS `HudWindow` vibrancy (`window-vibrancy`) paired with diagonal optical specular glass rims, concentric squircle/pill geometry, and dynamic station-colored ambient glow across every surface.
 - **Compact Widget**: Floating mini-player capsule above your taskbar/Dock.
 - **Stream Recorder**: Record live radio streams directly to `Music/Arch Radio` (supports direct HTTP MP3/AAC/OGG streams and HLS `.m3u8` streams).

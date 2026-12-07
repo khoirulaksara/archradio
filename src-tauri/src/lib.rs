@@ -158,20 +158,26 @@ fn apply_native_glass(window: &tauri::WebviewWindow, radius: f64) {
     let _ = (window, radius);
 }
 
-fn position_island_window(window: &tauri::WebviewWindow, expanded: bool) {
+fn position_island_window(window: &tauri::WebviewWindow, mode: &str) {
     if let Ok(Some(monitor)) = window.primary_monitor() {
         let work_area = monitor.work_area();
         let scale_factor = monitor.scale_factor();
 
-        let (logical_w, logical_h, radius) = if expanded {
-            (360.0, 152.0, 28.0)
-        } else {
-            (252.0, 40.0, 20.0)
+        let (logical_w, logical_h, top_offset, radius) = match mode {
+            "expanded" => (360.0, 152.0, 8.0, 28.0),
+            "peek" => (252.0, 40.0, 6.0, 20.0),
+            _ => {
+                // "idle": macOS uses floating pill below Menu Bar; Windows uses ultra-slim top lip at y=0
+                #[cfg(target_os = "macos")]
+                { (252.0, 40.0, 8.0, 20.0) }
+                #[cfg(not(target_os = "macos"))]
+                { (136.0, 9.0, 0.0, 10.0) }
+            }
         };
 
         let logical_size = tauri::LogicalSize::new(logical_w, logical_h);
         let physical_size = logical_size.to_physical::<u32>(scale_factor);
-        let top_margin = (8.0 * scale_factor) as i32;
+        let top_margin = (top_offset * scale_factor) as i32;
 
         let x = work_area.position.x + ((work_area.size.width as i32 - physical_size.width as i32) / 2);
         let y = work_area.position.y + top_margin;
@@ -252,7 +258,7 @@ async fn set_island_mode(
         let _ = window.set_skip_taskbar(true);
         let _ = window.set_resizable(false);
 
-        position_island_window(&window, false);
+        position_island_window(&window, "idle");
     } else {
         // Keluar dari Dynamic Island mode, kembalikan ukuran dan posisi semula
         let _ = window.set_size(tauri::LogicalSize::new(340.0, 580.0));
@@ -280,7 +286,16 @@ async fn set_island_expanded(
     window: tauri::WebviewWindow,
     expanded: bool,
 ) -> Result<(), String> {
-    position_island_window(&window, expanded);
+    position_island_window(&window, if expanded { "expanded" } else { "idle" });
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_island_state(
+    window: tauri::WebviewWindow,
+    mode: String,
+) -> Result<(), String> {
+    position_island_window(&window, &mode);
     Ok(())
 }
 
@@ -322,7 +337,7 @@ async fn get_cities() -> Result<serde_json::Value, String> {
         .danger_accept_invalid_certs(true)
         .build()
         .map_err(|e| e.to_string())?;
-    let res = client.get("https://api-radio.kalingga.workers.dev/?group=city")
+    let res = client.get("https://radio-api.serat.us/?group=city")
         .send().await.map_err(|e| e.to_string())?;
     let json = res.json::<serde_json::Value>().await.map_err(|e| e.to_string())?;
     Ok(json)
@@ -472,6 +487,7 @@ pub fn run() {
             update_tray_playback,
             set_island_mode,
             set_island_expanded,
+            set_island_state,
 
             resolve_url,
             get_indonesia_stations,
@@ -574,7 +590,18 @@ pub fn run() {
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "quit" => std::process::exit(0),
+                    "quit" => {
+                        let was_recording = app.state::<recorder::RecorderState>().stop_if_active();
+                        if was_recording {
+                            let app_clone = app.clone();
+                            std::thread::spawn(move || {
+                                std::thread::sleep(std::time::Duration::from_millis(150));
+                                app_clone.exit(0);
+                            });
+                        } else {
+                            app.exit(0);
+                        }
+                    },
                     "show" => if let Some(window) = app.get_webview_window("main") { 
                         let _ = window.show(); 
                         let _ = window.set_focus(); 
@@ -610,7 +637,9 @@ pub fn run() {
                 let _ = window.set_shadow(false);
                 
                 let size = window.outer_size().unwrap_or_default();
-                if size.width < 400 && size.height < 150 {
+                let scale = window.scale_factor().unwrap_or(1.0);
+                let logical_h = size.height as f64 / scale;
+                if logical_h < 400.0 {
                     let _ = window.set_size(tauri::LogicalSize::new(340.0, 580.0));
                     let _ = window.set_always_on_top(false);
                     let _ = window.set_skip_taskbar(false);

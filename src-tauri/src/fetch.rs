@@ -4,7 +4,7 @@ use std::time::Duration;
 
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 // Memastikan endpoint sesuai dengan API Anda
-const BASE_URL: &str = "https://api-radio.kalingga.workers.dev/";
+const BASE_URL: &str = "https://radio-api.serat.us/";
 
 pub async fn fetch_stations(params: &str) -> Result<Vec<Station>, String> {
     let client = Client::builder()

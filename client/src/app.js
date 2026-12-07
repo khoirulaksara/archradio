@@ -926,6 +926,9 @@ function toggleExpandPlayer(e) {
     }
   }
   
+  const cityOptions = document.getElementById("cityOptions");
+  if (cityOptions) cityOptions.classList.remove("show");
+
   const player = document.getElementById("mainPlayer");
   player.classList.toggle("expanded");
   if (e) e.stopPropagation();
@@ -2254,15 +2257,19 @@ audio.onended = () => { next(); }
 // Initialize settings and window state on load
 setTimeout(() => {
   if (window.__TAURI__) {
-    // Set normal mode first, then apply settings (AOT, etc)
-    window.__TAURI__.core.invoke('set_widget_mode', { enabled: false })
-      .then(() => {
-        applySettingsState();
-      });
+    if (appSettings.island) {
+      applySettingsState();
+    } else {
+      // Set normal mode first, then apply settings (AOT, etc)
+      window.__TAURI__.core.invoke('set_widget_mode', { enabled: false })
+        .then(() => {
+          applySettingsState();
+        });
+    }
   } else {
     applySettingsState();
   }
-}, 1000);
+}, 150);
 
 
 
@@ -2379,6 +2386,7 @@ function resetRecordingUI() {
     islandRecBtn.classList.remove("recording");
     islandRecBtn.title = "Record Stream";
   }
+  document.body.classList.remove("is-recording");
 }
 
 async function toggleRecording(e) {
@@ -2639,7 +2647,10 @@ function handleImportFavoritesFile(event) {
 // ==========================================
 let lastIslandMeta = "";
 let islandHoverTimeout = null;
+let islandPeekTimeout = null;
 let isIslandOpen = false;
+let isIslandPeeking = false;
+let lastPeekStationId = null;
 
 function syncDynamicIslandUI(liveMeta = null) {
   if (typeof liveMeta === 'string') {
@@ -2665,6 +2676,11 @@ function syncDynamicIslandUI(liveMeta = null) {
 
     if (pillTitle) pillTitle.innerText = playingRadio.name;
     if (expTitle) expTitle.innerText = playingRadio.name;
+
+    if (playingRadio.id !== lastPeekStationId) {
+      lastPeekStationId = playingRadio.id;
+      triggerIslandPeek();
+    }
 
     const subText = (isPlaying && lastIslandMeta)
       ? lastIslandMeta
@@ -2696,6 +2712,7 @@ function syncDynamicIslandUI(liveMeta = null) {
     islandRecBtn.classList.toggle("recording", isRecording);
     islandRecBtn.title = isRecording ? "Stop Recording" : "Record Stream";
   }
+  document.body.classList.toggle("is-recording", isRecording);
 
   if (islandVol) {
     islandVol.value = audio.volume;
@@ -2721,12 +2738,41 @@ function exitIslandToFull(e) {
 
 function setIslandExpandedState(expanded) {
   if (!appSettings.island) return;
+  if (expanded) {
+    if (islandPeekTimeout) {
+      clearTimeout(islandPeekTimeout);
+      islandPeekTimeout = null;
+    }
+    isIslandPeeking = false;
+    document.body.classList.remove('island-peeking');
+  }
   if (isIslandOpen === expanded) return;
   isIslandOpen = expanded;
   document.body.classList.toggle('island-open', expanded);
   if (window.__TAURI__) {
-    window.__TAURI__.core.invoke('set_island_expanded', { expanded }).catch(console.error);
+    window.__TAURI__.core.invoke('set_island_state', { mode: expanded ? 'expanded' : 'idle' }).catch(console.error);
   }
+}
+
+// Brief 2.6s pill peek on Windows when switching stations via hotkeys/tray while idle
+function triggerIslandPeek() {
+  if (!appSettings.island || isIslandOpen || document.body.classList.contains('macos-vibrancy')) return;
+  if (islandPeekTimeout) clearTimeout(islandPeekTimeout);
+  isIslandPeeking = true;
+  document.body.classList.add('island-peeking');
+  if (window.__TAURI__) {
+    window.__TAURI__.core.invoke('set_island_state', { mode: 'peek' }).catch(console.error);
+  }
+  islandPeekTimeout = setTimeout(() => {
+    islandPeekTimeout = null;
+    if (!isIslandOpen && appSettings.island) {
+      isIslandPeeking = false;
+      document.body.classList.remove('island-peeking');
+      if (window.__TAURI__) {
+        window.__TAURI__.core.invoke('set_island_state', { mode: 'idle' }).catch(console.error);
+      }
+    }
+  }, 2600);
 }
 
 function handleIslandPointerEnter() {
@@ -2760,6 +2806,13 @@ if (dynamicIslandEl) {
   const islandPillEl = dynamicIslandEl.querySelector('.island-pill');
   if (islandPillEl) {
     islandPillEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleIslandPointerEnter();
+    });
+  }
+  const islandLipEl = dynamicIslandEl.querySelector('.island-lip');
+  if (islandLipEl) {
+    islandLipEl.addEventListener('click', (e) => {
       e.stopPropagation();
       handleIslandPointerEnter();
     });

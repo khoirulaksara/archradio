@@ -19,6 +19,15 @@ impl RecorderState {
             current_file: Mutex::new(None),
         }
     }
+
+    pub fn stop_if_active(&self) -> bool {
+        if let Some(flag) = self.stop_flag.lock().unwrap().take() {
+            flag.store(true, Ordering::Relaxed);
+            *self.current_file.lock().unwrap() = None;
+            return true;
+        }
+        false
+    }
 }
 
 fn recordings_dir(app: &AppHandle) -> Result<PathBuf, String> {
