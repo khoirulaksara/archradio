@@ -2,7 +2,7 @@
 let currentRadios = []
 let playingRadio = null // { id, name, logo, stream, page, indexOnPage }
 let currentPage = 1
-const limitPerPage = 10;
+const limitPerPage = 25;
 let searchQuery = "";
 let showFavoritesOnly = false;
 let favorites = JSON.parse(localStorage.getItem('radioFavorites') || '[]')
@@ -13,11 +13,12 @@ let hls = null
 let isPlaying = false
 let connectionTimeout = null;
 
-// Audio Normalizer Nodes
+// Audio Normalizer & Smooth Fade Nodes
 let audioCtx = null;
 let source = null;
 let compressor = null;
 let analyser = null;
+let fadeGain = null;
 let dataArray = null;
 let peakData = []; // To store falling caps
 let particles = []; // To store persistent floating particles
@@ -30,17 +31,14 @@ function initAudioGraph() {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     source = audioCtx.createMediaElementSource(audio);
     compressor = audioCtx.createDynamicsCompressor();
+    fadeGain = audioCtx.createGain();
+    fadeGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
     
     // Default Compressor Settings for Normalization
-    // Threshold: Level at which compression starts
     compressor.threshold.setValueAtTime(-24, audioCtx.currentTime);
-    // Knee: Softness of the transition
     compressor.knee.setValueAtTime(30, audioCtx.currentTime);
-    // Ratio: Amount of compression (higher = flatter)
     compressor.ratio.setValueAtTime(12, audioCtx.currentTime);
-    // Attack: How fast it reacts to peaks
     compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
-    // Release: How fast it returns to normal
     compressor.release.setValueAtTime(0.25, audioCtx.currentTime);
     
     // Setup Analyser for Visualizer
@@ -57,23 +55,49 @@ function initAudioGraph() {
   }
 }
 
+function fadeAudioIn(durationSec = 0.28) {
+  if (!audioCtx || !fadeGain) return;
+  try {
+    const now = audioCtx.currentTime;
+    fadeGain.gain.cancelScheduledValues(now);
+    fadeGain.gain.setValueAtTime(0.001, now);
+    fadeGain.gain.linearRampToValueAtTime(1.0, now + durationSec);
+  } catch {}
+}
+
+function fadeAudioOut(durationSec = 0.18) {
+  if (!audioCtx || !fadeGain) return Promise.resolve();
+  try {
+    const now = audioCtx.currentTime;
+    fadeGain.gain.cancelScheduledValues(now);
+    fadeGain.gain.setValueAtTime(Math.max(fadeGain.gain.value, 0.001), now);
+    fadeGain.gain.linearRampToValueAtTime(0.001, now + durationSec);
+    return new Promise((r) => setTimeout(r, Math.round(durationSec * 1000)));
+  } catch {
+    return Promise.resolve();
+  }
+}
+
 function updateNormalizerState() {
-  if (!audioCtx || !source || !compressor) return;
+  if (!audioCtx || !source || !compressor || !fadeGain) return;
   
   try {
-    // Disconnect everything first to be safe
     source.disconnect();
+    analyser.disconnect();
     compressor.disconnect();
+    fadeGain.disconnect();
     
     if (appSettings.normalizer) {
-      // Route: Source -> Analyser -> Compressor -> Destination
+      // Route: Source -> Analyser -> Compressor -> FadeGain -> Destination
       source.connect(analyser);
       analyser.connect(compressor);
-      compressor.connect(audioCtx.destination);
+      compressor.connect(fadeGain);
+      fadeGain.connect(audioCtx.destination);
     } else {
-      // Route: Source -> Analyser -> Destination (Visualizer still works, but no compression)
+      // Route: Source -> Analyser -> FadeGain -> Destination
       source.connect(analyser);
-      analyser.connect(audioCtx.destination);
+      analyser.connect(fadeGain);
+      fadeGain.connect(audioCtx.destination);
     }
   } catch(err) {
     console.warn("Failed to update normalizer state:", err);
@@ -161,13 +185,54 @@ function startVisualizer() {
   const canvas = document.getElementById("visualizer");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  
+  let smoothedLipEnergy = 0;
+
   function draw() {
     animationId = requestAnimationFrame(draw);
-    if (!isPlaying || !dataArray) return;
-    
+
+    const lipBar = document.getElementById("islandLipBar");
+    if (!isPlaying || !dataArray) {
+      if (lipBar && smoothedLipEnergy > 0.001) {
+        smoothedLipEnergy = 0;
+        lipBar.style.width = "";
+        lipBar.style.opacity = "";
+        lipBar.style.boxShadow = "";
+      }
+      return;
+    }
+
     analyser.getByteFrequencyData(dataArray);
-    
+
+    // --- LIVE SOUND-REACTIVE DYNAMIC ISLAND TOP LIP ---
+    if (lipBar && appSettings.island && !isIslandOpen && !isIslandPeeking) {
+      let sum = 0;
+      const bins = Math.min(32, dataArray.length);
+      for (let i = 0; i < bins; i++) sum += dataArray[i];
+      let rawEnergy = sum / (bins * 255.0);
+
+      // Gentle organic fallback if stream is CORS-restricted (all-zero FFT)
+      if (rawEnergy < 0.005) {
+        const t = performance.now() * 0.004;
+        rawEnergy = 0.28 + Math.sin(t) * 0.16 + Math.sin(t * 1.9) * 0.10;
+      }
+
+      const boosted = Math.min(1.0, Math.pow(rawEnergy * 1.55, 0.85));
+      smoothedLipEnergy += (boosted - smoothedLipEnergy) * 0.28;
+
+      const minW = 28;
+      const maxW = 114;
+      const barWidth = Math.round(minW + smoothedLipEnergy * (maxW - minW));
+      const glowRadius = Math.round(6 + smoothedLipEnergy * 14);
+      const glowColor = isRecording ? "#ef4444" : "var(--primary-color)";
+
+      lipBar.style.width = `${barWidth}px`;
+      lipBar.style.opacity = (0.72 + smoothedLipEnergy * 0.28).toFixed(2);
+      lipBar.style.boxShadow = `0 0 ${glowRadius}px ${glowColor}, 0 0 ${Math.round(glowRadius * 0.5)}px rgba(255,255,255,0.45)`;
+    }
+
+    // Skip heavy full-screen canvas work when visualizer is hidden (e.g. Dynamic Island / collapsed player)
+    if (canvas.clientWidth === 0 || canvas.clientHeight === 0) return;
+
     canvas.width = canvas.clientWidth;
     canvas.height = canvas.clientHeight;
     
@@ -778,6 +843,7 @@ function applySettingsState() {
 
 function updateSettings() {
   appSettings = {
+    ...appSettings,
     tray: document.getElementById("settingTray").checked,
     onTop: document.getElementById("settingAOT").checked,
     normalizer: document.getElementById("settingNormalizer").checked,
@@ -1511,14 +1577,17 @@ async function load(page = 1, append = false) {
         const uniqueNew = cleanBatch.filter(r => r && r.id && !existingIds.has(r.id));
         currentRadios = [...currentRadios, ...uniqueNew];
         hasMoreStations = cleanBatch.length >= limitPerPage && uniqueNew.length > 0;
+        appendStationsToDOM(uniqueNew);
       } else {
         currentRadios = cleanBatch;
         hasMoreStations = cleanBatch.length >= limitPerPage;
+        renderPage();
       }
     }
 
-    renderPage();
-    if (append) listEl.scrollTop = prevScrollTop;
+    if (showFavoritesOnly) {
+      renderPage();
+    }
   } catch (e) {
     console.error("Load error:", e);
     const errMsg = formatErrorMessage(e);
@@ -1527,24 +1596,22 @@ async function load(page = 1, append = false) {
     const cached = !showFavoritesOnly ? getStationsFromCache(cacheKey, page, limitPerPage, searchQuery, currentCity) : null;
 
     if (cached && cached.stations.length > 0) {
+      setOfflineBanner(true, "Offline cache — API unreachable");
       if (append) {
         const existingIds = new Set(currentRadios.map(r => r && r.id));
         const uniqueNew = cached.stations.filter(r => r && r.id && !existingIds.has(r.id));
         currentRadios = [...currentRadios, ...uniqueNew];
         hasMoreStations = cached.hasMore && uniqueNew.length > 0;
+        appendStationsToDOM(uniqueNew);
       } else {
         currentRadios = cached.stations;
         hasMoreStations = cached.hasMore;
+        renderPage();
+        showToast("API unreachable — using local cache");
       }
-      setOfflineBanner(true, "Offline cache — API unreachable");
-      renderPage();
-      if (append) listEl.scrollTop = prevScrollTop;
-      if (!append) showToast("API unreachable — using local cache");
     } else if (append) {
       hasMoreStations = false;
-      renderPage();
-      listEl.scrollTop = prevScrollTop;
-      showToast("No more stations available");
+      updateLoadMoreFooter(listEl);
     } else {
       setOfflineBanner(false);
       const safeErr = errMsg.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -1573,20 +1640,130 @@ async function loadMoreStations() {
   await load(currentPage, true);
 }
 
-// Infinite scroll listener on station list
+function scrollListToTop() {
+  const listEl = document.getElementById("list");
+  if (listEl) {
+    listEl.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
+
+// Infinite scroll + Back-to-top visibility listener
 const stationListEl = document.getElementById("list");
 if (stationListEl) {
   stationListEl.addEventListener("scroll", () => {
+    const topBtn = document.getElementById("scrollTopBtn");
+    if (topBtn) {
+      topBtn.classList.toggle("visible", stationListEl.scrollTop > 280);
+    }
     if (showFavoritesOnly || !hasMoreStations || isLoadingStations || isLoadingMore) return;
-    if (stationListEl.scrollTop + stationListEl.clientHeight >= stationListEl.scrollHeight - 70) {
+    // Prefetch 220px before bottom so next batch is ready seamlessly
+    if (stationListEl.scrollTop + stationListEl.clientHeight >= stationListEl.scrollHeight - 220) {
       loadMoreStations();
     }
   });
 }
 
+function createStationNodes(r, isAppended = false) {
+  const nodes = [];
+  const streamsToRender = (r.streams && r.streams.length > 1) ? r.streams : [ { url: r.stream } ];
+
+  streamsToRender.forEach((stream, sIdx) => {
+    const streamLabel = (r.streams && r.streams.length > 1) ? ` #${sIdx + 1}` : "";
+    const isActive = playingRadio && playingRadio.id === r.id && playingRadio.currentStreamIndex === sIdx;
+    const isFav = isFavorite(r.id);
+
+    const statusVal = stationStatus[r.id];
+    let statusClass = 'unknown';
+    let statusLabel = 'Checking...';
+    if (statusVal === 1) {
+      statusClass = 'online';
+      statusLabel = 'Online';
+    } else if (statusVal === 0) {
+      statusClass = 'offline';
+      statusLabel = 'Offline';
+    }
+
+    const div = document.createElement("div");
+    div.className = `item${isActive ? ' active' : ''}${isAppended ? ' item-appended' : ''}`;
+
+    const origIdx = currentRadios.findIndex(rad => rad && rad.id === r.id);
+    div.onclick = () => play(origIdx, sIdx);
+
+    const imgSrc = r.logo || fallbackImage;
+    const imgHtml = `<img src="${imgSrc}" loading="lazy" onerror="this.src='${fallbackImage}'">`;
+    const heartFill = isFav ? 'currentColor' : 'none';
+    const heartColor = isFav ? 'var(--heart-color)' : 'currentColor';
+    const cityHtml = r.city ? `<div class="item-city-sub">${r.city}</div>` : '';
+
+    const radioJson = JSON.stringify(r).replace(/"/g, '&quot;');
+
+    div.innerHTML = `
+      <div class="item-icon">${imgHtml}</div>
+      <div class="item-details">
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <div class="status-dot ${statusClass}" title="${statusLabel}"></div>
+          <div class="item-name">${r.name}${streamLabel}</div>
+        </div>
+        ${cityHtml}
+        <div class="item-status">Playing</div>
+      </div>
+      <div class="bars">
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+      </div>
+      <button class="fav-btn ${isFav ? 'favorited' : ''}" onclick="toggleFavorite(event, ${radioJson})">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="${heartFill}" stroke="${heartColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+      </button>
+    `;
+    nodes.push(div);
+  });
+
+  return nodes;
+}
+
+function updateLoadMoreFooter(list) {
+  const oldFooter = document.getElementById("loadMoreFooter");
+  if (oldFooter) oldFooter.remove();
+  if (showFavoritesOnly || !list) return;
+
+  const footer = document.createElement("div");
+  footer.className = "load-more-footer";
+  footer.id = "loadMoreFooter";
+  if (hasMoreStations) {
+    footer.innerHTML = `
+      <button class="load-more-btn" id="loadMoreBtn" onclick="loadMoreStations()">
+        <span>Load more stations</span>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+      </button>`;
+  } else {
+    footer.innerHTML = `<div class="load-more-end">Showing all ${currentRadios.length} stations</div>`;
+  }
+  list.appendChild(footer);
+}
+
+// Smoothly append new batch directly at bottom WITHOUT resetting scroll or re-sorting above
+function appendStationsToDOM(newBatch) {
+  const list = document.getElementById("list");
+  if (!list) return;
+  const oldFooter = document.getElementById("loadMoreFooter");
+  if (oldFooter) oldFooter.remove();
+
+  if (Array.isArray(newBatch) && newBatch.length > 0) {
+    const frag = document.createDocumentFragment();
+    newBatch.forEach((r) => {
+      if (!r || !r.id) return;
+      createStationNodes(r, true).forEach(node => frag.appendChild(node));
+    });
+    list.appendChild(frag);
+  }
+  updateLoadMoreFooter(list);
+}
+
 function renderPage() {
   const list = document.getElementById("list");
   if (!list) return;
+  const prevScroll = list.scrollTop;
   list.innerHTML = "";
   updateFavoritesCountBadge();
 
@@ -1595,84 +1772,22 @@ function renderPage() {
     return;
   }
 
-  // Sort: Online (1) > Unknown (undefined) > Offline (0)
-  const sortedRadios = [...currentRadios].filter(r => r && r.id).sort((a, b) => {
-    const sA = stationStatus[a.id] === undefined ? 0.5 : stationStatus[a.id];
-    const sB = stationStatus[b.id] === undefined ? 0.5 : stationStatus[b.id];
-    return sB - sA;
+  // Keep stable order when multiple pages are loaded; sort only initial single page / favorites
+  const radiosToRender = (currentPage === 1 || showFavoritesOnly)
+    ? [...currentRadios].filter(r => r && r.id).sort((a, b) => {
+        const sA = stationStatus[a.id] === undefined ? 0.5 : stationStatus[a.id];
+        const sB = stationStatus[b.id] === undefined ? 0.5 : stationStatus[b.id];
+        return sB - sA;
+      })
+    : currentRadios.filter(r => r && r.id);
+
+  const frag = document.createDocumentFragment();
+  radiosToRender.forEach((r) => {
+    createStationNodes(r, false).forEach(node => frag.appendChild(node));
   });
-
-  sortedRadios.forEach((r) => {
-    const streamsToRender = (r.streams && r.streams.length > 1) ? r.streams : [ { url: r.stream } ];
-    
-    streamsToRender.forEach((stream, sIdx) => {
-      const streamLabel = (r.streams && r.streams.length > 1) ? ` #${sIdx + 1}` : "";
-      const isActive = playingRadio && playingRadio.id === r.id && playingRadio.currentStreamIndex === sIdx;
-      const isFav = isFavorite(r.id);
-      
-      const statusVal = stationStatus[r.id];
-      let statusClass = 'unknown';
-      let statusLabel = 'Checking...';
-      if (statusVal === 1) {
-        statusClass = 'online';
-        statusLabel = 'Online';
-      } else if (statusVal === 0) {
-        statusClass = 'offline';
-        statusLabel = 'Offline';
-      }
-
-      const div = document.createElement("div");
-      div.className = `item ${isActive ? 'active' : ''}`;
-      
-      const origIdx = currentRadios.findIndex(rad => rad && rad.id === r.id);
-      div.onclick = () => play(origIdx, sIdx);
-      
-      const imgSrc = r.logo || fallbackImage;
-      const imgHtml = `<img src="${imgSrc}" loading="lazy" onload="this.style.opacity=1" onerror="this.src='${fallbackImage}'" style="opacity:0; transition: opacity 0.4s ease;">`;
-      const heartFill = isFav ? 'currentColor' : 'none';
-      const heartColor = isFav ? 'var(--heart-color)' : 'currentColor';
-      const cityHtml = r.city ? `<div class="item-city-sub">${r.city}</div>` : '';
-      
-      const radioJson = JSON.stringify(r).replace(/"/g, '&quot;');
-      
-      div.innerHTML = `
-        <div class="item-icon">${imgHtml}</div>
-        <div class="item-details">
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <div class="status-dot ${statusClass}" title="${statusLabel}"></div>
-            <div class="item-name">${r.name}${streamLabel}</div>
-          </div>
-          ${cityHtml}
-          <div class="item-status">Playing</div>
-        </div>
-        <div class="bars">
-          <div class="bar"></div>
-          <div class="bar"></div>
-          <div class="bar"></div>
-        </div>
-        <button class="fav-btn ${isFav ? 'favorited' : ''}" onclick="toggleFavorite(event, ${radioJson})">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="${heartFill}" stroke="${heartColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
-        </button>
-      `;
-      list.appendChild(div);
-    });
-  });
-
-  // Footer: Load More button or End-of-list indicator
-  if (!showFavoritesOnly) {
-    const footer = document.createElement("div");
-    footer.className = "load-more-footer";
-    if (hasMoreStations) {
-      footer.innerHTML = `
-        <button class="load-more-btn" id="loadMoreBtn" onclick="loadMoreStations()">
-          <span>Load more stations</span>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-        </button>`;
-    } else {
-      footer.innerHTML = `<div class="load-more-end">Showing all ${currentRadios.length} stations</div>`;
-    }
-    list.appendChild(footer);
-  }
+  list.appendChild(frag);
+  updateLoadMoreFooter(list);
+  list.scrollTop = prevScroll;
 }
 
 async function play(indexOrRadio, streamIndex = 0) {
@@ -1687,6 +1802,11 @@ async function play(indexOrRadio, streamIndex = 0) {
     await stopRecording(true);
   }
   lastIslandMeta = "";
+
+  // Smooth short fade-out when switching from a currently playing station
+  if (isPlaying && !audio.paused) {
+    await fadeAudioOut(0.14);
+  }
 
   // KILL ALL STALE TIMERS IMMEDIATELY
   clearTimeout(connectionTimeout);
@@ -2003,11 +2123,16 @@ function toggle(e) {
   }
 
   if (audio.paused) {
+    fadeAudioIn(0.24);
     audio.play().catch(e => handleError(e))
     isPlaying = true
   } else {
-    audio.pause()
-    isPlaying = false
+    isPlaying = false;
+    updatePlayerUI();
+    fadeAudioOut(0.18).then(() => {
+      if (!isPlaying) audio.pause();
+    });
+    return;
   }
   updatePlayerUI()
 }
@@ -2215,6 +2340,7 @@ audio.addEventListener('stalled', () => {
 
 audio.addEventListener('playing', () => {
   isPlaying = true;
+  fadeAudioIn(0.28);
   clearTimeout(connectionTimeout);
   clearTimeout(stallTimer);
   clearTimeout(errorTimeout); // Cancel any pending skips

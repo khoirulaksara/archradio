@@ -381,6 +381,46 @@
     opacity: 0.65;
     padding: 4px 0;
   }
+
+  .item.item-appended {
+    animation: fadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Floating Back-to-Top Glass Pill */
+  .scroll-top-btn {
+    position: absolute;
+    right: 18px;
+    bottom: 138px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.22) 0%, rgba(16, 22, 38, 0.78) 100%);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 6px 18px rgba(0, 0, 0, 0.38);
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 95;
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+    pointer-events: none;
+    transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .scroll-top-btn.visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+
+  .scroll-top-btn:hover {
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.32) 0%, rgba(20, 28, 46, 0.88) 100%);
+    transform: translateY(-2px) scale(1.06);
+  }
   
   .list-container::-webkit-scrollbar {
     width: 4px;
@@ -1413,6 +1453,7 @@
   body.compact-mode .header,
   body.compact-mode .top-controls,
   body.compact-mode .list-container,
+  body.compact-mode .scroll-top-btn,
   body.compact-mode .pagination,
   body.compact-mode .search-container,
   body.compact-mode .filter-bar,
@@ -1930,24 +1971,37 @@
   }
 
   .island-lip-bar {
-    width: 44px;
-    height: 3px;
+    width: 38px;
+    height: 3.5px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.55);
-    box-shadow: 0 0 8px color-mix(in srgb, var(--primary-color) 65%, transparent);
-    transition: all 0.25s ease;
+    background: rgba(255, 255, 255, 0.45);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--primary-color) 45%, transparent);
+    transition: width 0.07s linear, background 0.25s ease;
+    will-change: width, box-shadow;
   }
 
   body.island-mode.is-playing .island-lip-bar {
-    width: 56px;
-    background: var(--primary-color);
-    box-shadow: 0 0 10px var(--primary-color);
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--primary-color) 40%, transparent) 0%,
+      var(--primary-color) 28%,
+      #ffffff 50%,
+      var(--primary-color) 72%,
+      color-mix(in srgb, var(--primary-color) 40%, transparent) 100%
+    );
+    background-size: 200% 100%;
+    animation: lip-color-flow 2.4s linear infinite;
+  }
+
+  @keyframes lip-color-flow {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
   }
 
   body.island-mode.is-recording .island-lip-bar {
-    background: #ef4444;
-    box-shadow: 0 0 10px #ef4444;
-    animation: rec-pulse 1.2s ease-in-out infinite;
+    background: linear-gradient(90deg, rgba(239, 68, 68, 0.45) 0%, #ef4444 30%, #fecaca 50%, #ef4444 70%, rgba(239, 68, 68, 0.45) 100%);
+    background-size: 200% 100%;
+    animation: lip-color-flow 1.4s linear infinite;
   }
 
   /* On Windows idle (not open, not peeking): sleek top-attached 9px notch lip */
@@ -2352,4 +2406,437 @@
   @keyframes rec-pulse {
     0%, 100% { opacity: 1; transform: scale(1); }
     50% { opacity: 0.45; transform: scale(1.12); }
+  }
+
+  /* ==========================================
+     SEARCH ROW + MAP & SURPRISE ME PILL BUTTONS
+     ========================================== */
+  .search-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .icon-pill-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    color: var(--text-main);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .icon-pill-btn:hover {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.09) 100%);
+    border-color: color-mix(in srgb, var(--primary-color) 65%, rgba(255, 255, 255, 0.3));
+    color: var(--primary-color);
+    transform: translateY(-1px) scale(1.05);
+  }
+
+  .icon-pill-btn.spinning svg {
+    animation: spin 0.7s linear infinite;
+  }
+
+  /* ==========================================
+     SETTINGS: AMBIENT MIXER, ALARM, STATS
+     ========================================== */
+  .setting-item-col {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 8px;
+  }
+
+  .ambient-pills {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+
+  .ambient-pill {
+    padding: 7px 6px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .ambient-pill:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--text-main);
+  }
+
+  .ambient-pill.active {
+    background: color-mix(in srgb, var(--primary-color) 28%, rgba(255, 255, 255, 0.12));
+    border-color: color-mix(in srgb, var(--primary-color) 65%, rgba(255, 255, 255, 0.3));
+    color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  }
+
+  .ambient-vol-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-top: 2px;
+  }
+
+  .alarm-controls-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .alarm-time-input {
+    flex: 1;
+    padding: 7px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    outline: none;
+    color-scheme: dark;
+  }
+
+  .stats-top-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .stats-empty {
+    font-size: 11px;
+    color: var(--text-muted);
+    opacity: 0.7;
+    padding: 6px 0;
+  }
+
+  .stats-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+
+  .stats-row:hover {
+    background: rgba(255, 255, 255, 0.13);
+    transform: translateY(-1px);
+  }
+
+  .stats-rank {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--primary-color);
+    width: 18px;
+  }
+
+  .stats-thumb {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .stats-name {
+    flex: 1;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .stats-time {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  /* ==========================================
+     INDONESIA RADIO MAP OVERLAY
+     ========================================== */
+  .map-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 260;
+    display: none;
+    flex-direction: column;
+    border-radius: inherit;
+    background: linear-gradient(160deg, rgba(20, 26, 44, 0.90) 0%, rgba(10, 14, 24, 0.94) 100%);
+    backdrop-filter: blur(40px) saturate(210%);
+    -webkit-backdrop-filter: blur(40px) saturate(210%);
+  }
+
+  .map-overlay.active {
+    display: flex;
+    animation: fadeIn 0.2s ease;
+  }
+
+  .map-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+    gap: 12px;
+    overflow-y: auto;
+  }
+
+  .map-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 320 / 155;
+    border-radius: 18px;
+    background:
+      radial-gradient(ellipse 80% 70% at 50% 50%, color-mix(in srgb, var(--primary-color) 18%, transparent), transparent 72%),
+      rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    overflow: hidden;
+  }
+
+  .indonesia-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .island-land {
+    fill: rgba(255, 255, 255, 0.14);
+    stroke: rgba(255, 255, 255, 0.28);
+    stroke-width: 0.9;
+  }
+
+  .map-pins-layer {
+    position: absolute;
+    inset: 0;
+  }
+
+  .map-pin {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .map-pin-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--primary-color);
+    box-shadow: 0 0 8px var(--primary-color), 0 0 0 2px rgba(255, 255, 255, 0.35);
+    transition: transform 0.18s ease, background 0.18s ease;
+  }
+
+  .map-pin:hover .map-pin-dot,
+  .map-pin.active .map-pin-dot {
+    transform: scale(1.55);
+    background: #ffffff;
+    box-shadow: 0 0 12px var(--primary-color), 0 0 0 3px color-mix(in srgb, var(--primary-color) 65%, transparent);
+  }
+
+  .map-hover-info {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--primary-color);
+    min-height: 18px;
+  }
+
+  .map-quick-cities {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    justify-content: center;
+  }
+
+  .map-city-chip {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+
+  .map-city-chip:hover {
+    background: color-mix(in srgb, var(--primary-color) 28%, rgba(255, 255, 255, 0.14));
+    border-color: color-mix(in srgb, var(--primary-color) 65%, rgba(255, 255, 255, 0.3));
+    transform: translateY(-1px);
+  }
+
+  /* ==========================================
+     THEME VARIANTS: OLED PURE & LIQUID LIGHT
+     ========================================== */
+  body.theme-oled {
+    --bg-color: rgba(2, 4, 8, 0.94);
+    --surface-color: rgba(255, 255, 255, 0.045);
+    --surface-hover: rgba(255, 255, 255, 0.10);
+    --border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  body.theme-oled .settings-overlay,
+  body.theme-oled .map-overlay {
+    background: rgba(2, 4, 8, 0.96);
+  }
+
+  body.theme-oled .player {
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.08) 0%, rgba(2, 4, 8, 0.88) 100%);
+  }
+
+  body.theme-light {
+    --bg-color: rgba(240, 245, 255, 0.82);
+    --glass-bg: rgba(255, 255, 255, 0.65);
+    --surface-color: rgba(255, 255, 255, 0.62);
+    --surface-hover: rgba(255, 255, 255, 0.88);
+    --text-main: #0f172a;
+    --text-muted: #475569;
+    --border-color: rgba(15, 23, 42, 0.12);
+    --specular-top: rgba(255, 255, 255, 0.9);
+  }
+
+  body.theme-light.macos-vibrancy {
+    --bg-color: rgba(246, 248, 255, 0.58);
+  }
+
+  body.theme-light .app-shell {
+    background:
+      radial-gradient(ellipse 90% 48% at 15% -5%, color-mix(in srgb, var(--primary-color) 20%, transparent), transparent 60%),
+      linear-gradient(155deg, rgba(255, 255, 255, 0.72) 0%, rgba(242, 246, 255, 0.45) 100%),
+      var(--bg-color);
+  }
+
+  body.theme-light .header,
+  body.theme-light .player {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(241, 245, 255, 0.68) 100%);
+    border-color: rgba(15, 23, 42, 0.10);
+  }
+
+  body.theme-light .item,
+  body.theme-light .search-input,
+  body.theme-light .icon-pill-btn,
+  body.theme-light .dropdown-selected,
+  body.theme-light .load-more-btn,
+  body.theme-light .ambient-pill,
+  body.theme-light .stats-row,
+  body.theme-light .map-city-chip {
+    background: rgba(255, 255, 255, 0.68);
+    border-color: rgba(15, 23, 42, 0.11);
+    color: #0f172a;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 8px rgba(15, 23, 42, 0.05);
+  }
+
+  body.theme-light .item:hover,
+  body.theme-light .icon-pill-btn:hover,
+  body.theme-light .load-more-btn:hover {
+    background: rgba(255, 255, 255, 0.92);
+  }
+
+  body.theme-light .segmented-control {
+    background: rgba(15, 23, 42, 0.07);
+    border-color: rgba(15, 23, 42, 0.10);
+  }
+
+  body.theme-light .seg-btn.active {
+    background: rgba(255, 255, 255, 0.95);
+    color: #0f172a;
+  }
+
+  body.theme-light .fav-count-badge {
+    background: rgba(15, 23, 42, 0.10);
+    color: #334155;
+  }
+
+  body.theme-light .win-btn,
+  body.theme-light .page-btn {
+    background: rgba(15, 23, 42, 0.06);
+    border-color: rgba(15, 23, 42, 0.10);
+    color: #334155;
+  }
+
+  body.theme-light .settings-overlay,
+  body.theme-light .map-overlay,
+  body.theme-light .dropdown-options {
+    background: rgba(244, 247, 255, 0.93);
+    border-color: rgba(15, 23, 42, 0.12);
+    color: #0f172a;
+  }
+
+  body.theme-light .dropdown-search-box {
+    background: rgba(235, 240, 252, 0.92);
+    border-color: rgba(15, 23, 42, 0.10);
+  }
+
+  body.theme-light .dropdown-search-box input,
+  body.theme-light .alarm-time-input {
+    background: rgba(255, 255, 255, 0.85);
+    border-color: rgba(15, 23, 42, 0.15);
+    color: #0f172a;
+    color-scheme: light;
+  }
+
+  body.theme-light .option {
+    color: #1e293b;
+  }
+
+  body.theme-light .now-subtitle {
+    text-shadow: none;
+  }
+
+  body.theme-light .player-grabber {
+    background: rgba(15, 23, 42, 0.22);
+  }
+
+  body.theme-light .island-land {
+    fill: rgba(15, 23, 42, 0.12);
+    stroke: rgba(15, 23, 42, 0.28);
+  }
+
+  body.theme-light .search-input::placeholder {
+    color: rgba(71, 85, 105, 0.65);
+  }
+
+  body.theme-light .ambient-pill.active {
+    background: color-mix(in srgb, var(--primary-color) 24%, rgba(255, 255, 255, 0.92));
+    color: #0f172a;
+  }
+
+  body.theme-light .btn-control {
+    color: #0f172a;
+  }
+
+  body.theme-light .scroll-top-btn {
+    background: rgba(255, 255, 255, 0.88);
+    color: #0f172a;
+    border-color: rgba(15, 23, 42, 0.14);
   }

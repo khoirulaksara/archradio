@@ -105,13 +105,21 @@
   </div>
 </div>
 
-<!-- ALWAYS-VISIBLE TOP CONTROLS (Search + Segmented Tabs + City Filter) -->
+<!-- ALWAYS-VISIBLE TOP CONTROLS (Search + Map/Surprise + Segmented Tabs + City Filter) -->
 <div class="top-controls" id="topControls">
-  <div class="search-wrapper">
-    <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-    <input type="text" class="search-input" id="searchInput" placeholder="Search radio stations..." onkeyup="handleSearch(event)" autocomplete="off" spellcheck="false">
-    <button class="clear-btn" id="clearSearchBtn" onclick="clearSearch()" title="Clear Search">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+  <div class="search-row">
+    <div class="search-wrapper">
+      <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <input type="text" class="search-input" id="searchInput" placeholder="Search radio stations..." onkeyup="handleSearch(event)" autocomplete="off" spellcheck="false">
+      <button class="clear-btn" id="clearSearchBtn" onclick="clearSearch()" title="Clear Search">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
+    <button class="icon-pill-btn" onclick="openRadioMap()" title="Indonesia Radio Map">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
+    </button>
+    <button class="icon-pill-btn" id="surpriseMeBtn" onclick="surpriseMeStation()" title="Surprise Me (Random Online Radio)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"></rect><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"></circle><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"></circle><circle cx="12" cy="12" r="1.2" fill="currentColor"></circle><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"></circle><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"></circle></svg>
     </button>
   </div>
 
@@ -149,6 +157,10 @@
 <div class="list-container" id="list">
   <div class="loading">Loading stations...</div>
 </div>
+
+<button class="scroll-top-btn" id="scrollTopBtn" onclick="scrollListToTop()" title="Back to top">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+</button>
 
 <div class="player" id="mainPlayer" onclick="toggleExpandPlayer(event)">
   <div class="player-grabber" title="Click to expand player"></div>
@@ -308,6 +320,57 @@
     </div>
 
 
+    <div class="setting-item setting-item-col">
+      <div class="setting-row-top">
+        <div class="setting-text">
+          <div class="setting-name">Appearance</div>
+          <div class="setting-desc">iOS 26 Liquid Glass theme mode</div>
+        </div>
+      </div>
+      <div class="segmented-control theme-segmented" style="margin-top: 8px; width: 100%; box-sizing: border-box;">
+        <button class="seg-btn active" id="themeBtnDark" onclick="setAppTheme('dark')">Dark</button>
+        <button class="seg-btn" id="themeBtnLight" onclick="setAppTheme('light')">Light</button>
+        <button class="seg-btn" id="themeBtnOled" onclick="setAppTheme('oled')">OLED</button>
+      </div>
+    </div>
+
+    <div class="setting-item setting-item-col">
+      <div class="setting-row-top">
+        <div class="setting-text">
+          <div class="setting-name">Ambient Sound Mixer</div>
+          <div class="setting-desc">Blend soothing procedural sound over radio</div>
+        </div>
+      </div>
+      <div class="ambient-pills">
+        <button class="ambient-pill active" id="ambOff" onclick="setAmbientMode('off')">Off</button>
+        <button class="ambient-pill" id="ambRain" onclick="setAmbientMode('rain')">Rain</button>
+        <button class="ambient-pill" id="ambVinyl" onclick="setAmbientMode('vinyl')">Vinyl</button>
+        <button class="ambient-pill" id="ambWarm" onclick="setAmbientMode('warm')">Warm</button>
+      </div>
+      <div class="ambient-vol-row" id="ambientVolRow">
+        <span style="font-size: 11px; color: var(--text-muted);">Mix</span>
+        <input type="range" class="island-vol-slider" id="ambientVolSlider" min="0" max="1" step="0.05" value="0.35" oninput="setAmbientVolume(this.value)">
+        <span id="ambientVolLabel" style="font-size: 10px; color: var(--text-muted); width: 28px; text-align: right;">35%</span>
+      </div>
+    </div>
+
+    <div class="setting-item setting-item-col">
+      <div class="setting-row-top" style="width: 100%; display: flex; justify-content: space-between; align-items: center;">
+        <div class="setting-text">
+          <div class="setting-name">Radio Alarm</div>
+          <div class="setting-desc" id="alarmStationDesc">Auto-tune station at scheduled time</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="settingAlarmEnabled" onchange="updateAlarmSettings()">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="alarm-controls-row">
+        <input type="time" id="alarmTimeInput" class="alarm-time-input" value="07:00" onchange="updateAlarmSettings()">
+        <button class="page-btn" onclick="setAlarmToCurrentStation()" style="font-size: 11px; white-space: nowrap;">Use Current</button>
+      </div>
+    </div>
+
     <div class="setting-item">
       <div class="setting-text">
         <div class="setting-name">Global Hotkeys</div>
@@ -339,6 +402,19 @@
       </div>
     </div>
 
+    <div class="setting-item setting-item-col" id="statsSection">
+      <div class="setting-row-top" style="width: 100%; display: flex; justify-content: space-between; align-items: center;">
+        <div class="setting-text">
+          <div class="setting-name">Listening Stats</div>
+          <div class="setting-desc" id="statsSummaryText">0m this week • 100% local</div>
+        </div>
+        <button class="page-btn" onclick="resetListeningStats()" style="font-size: 10.5px; padding: 4px 8px;">Reset</button>
+      </div>
+      <div class="stats-top-list" id="statsTopList">
+        <div class="stats-empty">Play any station to start tracking</div>
+      </div>
+    </div>
+
     <div class="about-section">
       <div class="about-title">Developed by Aksara</div>
       <div class="about-desc">Codename: Archangel</div>
@@ -364,6 +440,44 @@
   </div>
 </div>
 
+<!-- INDONESIA RADIO MAP OVERLAY -->
+<div class="map-overlay" id="radioMapOverlay">
+  <div class="settings-header" data-tauri-drag-region>
+    <div class="settings-title" data-tauri-drag-region>Indonesia Radio Map</div>
+    <div style="display: flex; gap: 6px; align-items: center;">
+      <button class="win-btn" onclick="surpriseMeStation(); closeRadioMap();" title="Surprise Me">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"></rect><circle cx="9" cy="9" r="1.2" fill="currentColor"></circle><circle cx="15" cy="15" r="1.2" fill="currentColor"></circle></svg>
+      </button>
+      <button class="win-btn" onclick="closeRadioMap()" title="Close Map">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
+  </div>
+  <div class="map-body">
+    <div class="map-stage" id="mapStage">
+      <svg class="indonesia-svg" viewBox="0 0 320 155" xmlns="http://www.w3.org/2000/svg" aria-label="Map of Indonesia">
+        <!-- Sumatra -->
+        <path class="island-land" d="M12,18 L24,14 L38,30 L52,44 L64,62 L76,78 L80,92 L72,96 L60,84 L46,66 L32,46 L16,30 Z"/>
+        <!-- Java -->
+        <path class="island-land" d="M84,104 L106,105 L130,108 L152,110 L166,112 L164,119 L142,118 L116,115 L92,112 L82,109 Z"/>
+        <!-- Bali & Nusa Tenggara -->
+        <path class="island-land" d="M170,113 L178,113 L178,118 L170,118 Z M182,114 L194,114 L194,119 L182,119 Z M198,115 L214,116 L213,121 L198,120 Z M218,118 L234,119 L232,125 L217,123 Z"/>
+        <!-- Kalimantan -->
+        <path class="island-land" d="M112,48 L132,38 L152,32 L166,42 L168,58 L160,76 L146,84 L126,82 L112,72 L108,58 Z"/>
+        <!-- Sulawesi -->
+        <path class="island-land" d="M180,54 L192,48 L210,50 L214,56 L196,58 L194,68 L206,74 L200,82 L190,76 L186,92 L178,90 L182,72 L176,62 Z"/>
+        <!-- Maluku -->
+        <path class="island-land" d="M224,54 L232,50 L236,64 L228,68 Z M226,82 L242,80 L244,86 L228,88 Z"/>
+        <!-- Papua -->
+        <path class="island-land" d="M248,66 L266,60 L282,70 L306,74 L310,98 L306,114 L290,104 L274,94 L256,82 L246,74 Z"/>
+      </svg>
+      <div class="map-pins-layer" id="mapPinsLayer"></div>
+    </div>
+    <div class="map-hover-info" id="mapHoverInfo">Tap any glowing city dot to tune in</div>
+    <div class="map-quick-cities" id="mapQuickCities"></div>
+  </div>
+</div>
+
 <!-- CUSTOM DIALOG -->
 <div class="dialog-backdrop" id="dialogBackdrop">
   <div class="dialog-box">
@@ -379,6 +493,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 <script src="src/app.js"></script>
+<script src="src/features.js"></script>
 
 <!-- CUSTOM TOAST -->
 <div class="toast" id="toast">

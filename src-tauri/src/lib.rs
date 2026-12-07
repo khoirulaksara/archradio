@@ -429,6 +429,12 @@ fn global_shortcut_modifiers() -> tauri_plugin_global_shortcut::Modifiers {
 }
 
 #[tauri::command]
+fn send_os_notification(app: tauri::AppHandle, title: String, body: String) {
+    use tauri_plugin_notification::NotificationExt;
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
+#[tauri::command]
 fn set_global_shortcuts(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     #[cfg(desktop)]
     {
@@ -475,6 +481,7 @@ pub fn run() {
                 .set_focus();
         }))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![])))
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_geolocation::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -502,7 +509,8 @@ pub fn run() {
             recorder::save_recording_bytes,
             recorder::open_recordings_folder,
             recorder::export_favorites_file,
-            set_global_shortcuts
+            set_global_shortcuts,
+            send_os_notification
         ])
         .setup(|app| {
             #[cfg(desktop)]

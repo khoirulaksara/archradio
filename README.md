@@ -5,9 +5,14 @@ Cross-platform desktop radio player for **Windows** and **macOS** (Apple Silicon
 ## Features
 
 - **Cross-Platform (Windows & macOS)**: Native builds for Windows (MSI, NSIS, Portable) and macOS (Apple Silicon & Intel DMG) with automatic updates.
-- **Dynamic Island Mode**: Floating glass pill at top-center on macOS and an unobtrusive Auto-Peek top-edge lip (`9px`) on Windows (zero title bar obstruction, peeks automatically on track change, and expands smoothly on hover into a full playback & volume card).
-- **iOS 26 Liquid Glass UI**: Native macOS `HudWindow` vibrancy (`window-vibrancy`) paired with diagonal optical specular glass rims, concentric squircle/pill geometry, and dynamic station-colored ambient glow across every surface.
-- **Compact Widget**: Floating mini-player capsule above your taskbar/Dock.
+- **Dynamic Island Mode**: Floating glass pill at top-center on macOS and an unobtrusive sound-reactive Auto-Peek top-edge lip (`9px`) on Windows (zero title bar obstruction, reacts live to audio beats, peeks on track change, and expands smoothly on hover with scroll-wheel volume control).
+- **iOS 26 Liquid Glass UI & Theme Switcher**: Choose between **Liquid Dark**, **Liquid Light**, and **OLED Black** themes, paired with native macOS `HudWindow` vibrancy, diagonal optical specular rims, and dynamic station-colored ambient glow.
+- **Interactive Indonesia Radio Map**: Explore an archipelago map and tap any glowing city dot (Jakarta, Bandung, Yogyakarta, Surabaya, Bali, Makassar, etc.) to tune in instantly.
+- **Ambient Sound Mixer**: Layer procedural **Rain**, **Vinyl Crackle**, or **Warm Noise** over your radio with an independent mix slider (0 KB extra audio assets — synthesized in real time via Web Audio API).
+- **Radio Alarm (Scheduled Tune-In)**: Schedule a daily time to automatically tune into your favorite station with a native OS notification.
+- **Surprise Me & Smooth Crossfade**: Jump to a random online Indonesian station in one click, with smooth `GainNode` fade-in/fade-out transitions and infinite-scroll browsing.
+- **Listening Stats (100% Local)**: Track your weekly listening duration and Top 3 favorite stations directly on your device.
+- **Compact Widget**: Floating mini-player capsule above your taskbar/Dock with scroll-wheel volume support.
 - **Stream Recorder**: Record live radio streams directly to `Music/Arch Radio` (supports direct HTTP MP3/AAC/OGG streams and HLS `.m3u8` streams).
 - **Global Hotkeys**: Control playback and toggle the window from anywhere (toggleable in Settings):
   - `Ctrl+Alt+P` / `⌘+⌥+P` — Play / Pause
