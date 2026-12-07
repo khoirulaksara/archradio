@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arch Radio — Indonesian Radio in Liquid Glass</title>
+  <meta name="description" content="Lightweight cross-platform desktop radio player for Windows and macOS built with Tauri v2 and Rust. Featuring Adaptive Dynamic Island, iOS 26 Liquid Glass UI, Indonesia Radio Map, Stream Recorder, and Ambient Sound Mixer." />
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #07090f;
+      --fg: #f8fafc;
+      --muted: rgba(226, 232, 240, 0.65);
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --glass: rgba(255, 255, 255, 0.055);
+      --glass-hover: rgba(255, 255, 255, 0.1);
+      --border: rgba(255, 255, 255, 0.13);
+      --rim: rgba(255, 255, 255, 0.28);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 75% 45% at 50% -10%, rgba(56, 189, 248, 0.2), transparent 65%),
+        radial-gradient(ellipse 55% 40% at 85% 25%, rgba(129, 140, 248, 0.13), transparent 60%),
+        radial-gradient(ellipse 50% 45% at 15% 75%, rgba(56, 189, 248, 0.08), transparent 65%),
+        var(--bg);
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      width: 100%;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Liquid Glass Surface Utility */
+    .glass {
+      position: relative;
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.05) 100%);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim), 0 16px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Minimal Top Nav */
+    nav {
+      position: sticky;
+      top: 16px;
+      z-index: 100;
+      padding: 0 24px;
+      margin-top: 16px;
+    }
+
+    .nav-bar {
+      max-width: 932px;
+      margin: 0 auto;
+      height: 54px;
+      padding: 0 10px 0 16px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand img {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      box-shadow: 0 2px 10px rgba(56, 189, 248, 0.3);
+    }
+
+    .version-pill {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .nav-link {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 7px 13px;
+      border-radius: 999px;
+      transition: all 0.2s ease;
+    }
+
+    .nav-link:hover {
+      color: var(--fg);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .nav-cta {
+      font-size: 13px;
+      font-weight: 600;
+      color: #07090f;
+      background: #f8fafc;
+      padding: 7px 16px;
+      border-radius: 999px;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .nav-cta:hover {
+      transform: translateY(-1px);
+      opacity: 0.92;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 76px 0 48px;
+      text-align: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 24px;
+    }
+
+    .eyebrow-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    h1 {
+      font-size: clamp(36px, 6vw, 60px);
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      line-height: 1.08;
+      max-width: 720px;
+      margin: 0 auto 18px;
+      background: linear-gradient(180deg, #ffffff 30%, rgba(226, 232, 240, 0.68) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      font-size: clamp(15px, 2vw, 18px);
+      line-height: 1.6;
+      color: var(--muted);
+      max-width: 560px;
+      margin: 0 auto 32px;
+      font-weight: 400;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 26px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+      color: #07090f;
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: 0 10px 30px rgba(56, 189, 248, 0.22), inset 0 1px 0 #fff;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 36px rgba(56, 189, 248, 0.34);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 13px 22px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--fg);
+      transition: transform 0.22s ease, background 0.22s ease;
+    }
+
+    .btn-secondary:hover {
+      background: var(--glass-hover);
+      transform: translateY(-2px);
+    }
+
+    .hero-meta {
+      font-size: 12px;
+      color: var(--muted);
+      opacity: 0.8;
+    }
+
+    /* Interactive Liquid Glass Showcase */
+    .showcase {
+      margin: 52px auto 0;
+      max-width: 680px;
+      padding: 36px 24px 32px;
+      border-radius: 30px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      background:
+        radial-gradient(ellipse 65% 60% at 25% 15%, rgba(56, 189, 248, 0.22), transparent 65%),
+        radial-gradient(ellipse 55% 55% at 80% 85%, rgba(168, 85, 247, 0.16), transparent 65%),
+        rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* Interactive Dynamic Island Demo */
+    .demo-island {
+      width: 244px;
+      height: 40px;
+      border-radius: 999px;
+      padding: 0 14px 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow: hidden;
+    }
+
+    .demo-island:hover {
+      width: 318px;
+      height: 54px;
+      border-radius: 24px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 14px 34px rgba(56, 189, 248, 0.22);
+    }
+
+    .demo-island img {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      animation: spin 12s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .demo-island-text {
+      flex: 1;
+      text-align: left;
+      min-width: 0;
+    }
+
+    .demo-island-title {
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .demo-island-sub {
+      font-size: 10px;
+      color: var(--accent);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .demo-eq {
+      display: flex;
+      align-items: flex-end;
+      gap: 2.5px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    .demo-eq span {
+      width: 2.5px;
+      border-radius: 2px;
+      background: var(--accent);
+      animation: eq 0.9s ease-in-out infinite;
+    }
+    .demo-eq span:nth-child(1) { animation-delay: 0s; }
+    .demo-eq span:nth-child(2) { animation-delay: 0.2s; }
+    .demo-eq span:nth-child(3) { animation-delay: 0.35s; }
+    .demo-eq span:nth-child(4) { animation-delay: 0.12s; }
+
+    @keyframes eq {
+      0%, 100% { height: 4px; }
+      50% { height: 14px; }
+    }
+
+    /* Interactive Mini App Card Preview */
+    .demo-app {
+      width: 100%;
+      max-width: 320px;
+      border-radius: 24px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      text-align: left;
+      transition: all 0.3s ease;
+    }
+
+    .demo-app.light {
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.86) 0%, rgba(236, 242, 255, 0.78) 100%);
+      color: #0f172a;
+      border-color: rgba(255, 255, 255, 0.9);
+    }
+
+    .demo-app.oled {
+      background: rgba(2, 4, 8, 0.96);
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    .demo-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .demo-app.light .demo-row {
+      background: rgba(255, 255, 255, 0.72);
+      border-color: rgba(15, 23, 42, 0.08);
+    }
+
+    .demo-row.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.38);
+    }
+
+    .demo-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 8px #4ade80;
+      flex-shrink: 0;
+    }
+
+    .demo-city {
+      margin-left: auto;
+      font-size: 11px;
+      opacity: 0.6;
+    }
+
+    .demo-theme-bar {
+      display: inline-flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .demo-theme-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .demo-theme-btn.active {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+
+    /* Bento Features */
+    section {
+      padding: 64px 0;
+    }
+
+    .section-head {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+
+    .section-head h2 {
+      font-size: clamp(24px, 3.6vw, 34px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      margin-bottom: 8px;
+    }
+
+    .section-head p {
+      font-size: 15px;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .card {
+      padding: 22px;
+      border-radius: 22px;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    .card-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      color: var(--accent);
+    }
+
+    .card h3 {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      letter-spacing: -0.01em;
+    }
+
+    .card p {
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    /* Download Matrix */
+    .dl-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+
+    .dl-card {
+      padding: 26px;
+      border-radius: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .dl-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .dl-card h3 {
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .dl-tag {
+      font-size: 11px;
+      color: var(--muted);
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .dl-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .dl-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.2s ease;
+    }
+
+    .dl-btn:hover {
+      background: rgba(255, 255, 255, 0.13);
+      border-color: rgba(56, 189, 248, 0.45);
+      transform: translateY(-1px);
+    }
+
+    .dl-btn span:last-child {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .mac-note {
+      margin-top: 2px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .code-copy {
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.35);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+
+    .code-copy button {
+      border: none;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Footer */
+    footer {
+      padding: 36px 0 48px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    footer .links {
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+      margin-top: 10px;
+    }
+
+    footer a:hover { color: var(--fg); }
+
+    @media (max-width: 780px) {
+      .grid { grid-template-columns: 1fr; }
+      .dl-grid { grid-template-columns: 1fr; }
+      .nav-link.hide-sm { display: none; }
+      .hero { padding-top: 52px; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <div class="nav-bar glass">
+      <a href="#" class="brand">
+        <img src="icon.png" alt="Arch Radio" />
+        <span>Arch Radio</span>
+        <span class="version-pill" id="navVersion">v2</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features" class="nav-link hide-sm">Features</a>
+        <a href="#download" class="nav-link hide-sm">Download</a>
+        <a href="https://github.com/khoirulaksara/archradio" target="_blank" rel="noopener" class="nav-link">GitHub</a>
+        <a href="#download" class="nav-cta">Get App</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <section class="hero">
+      <div class="eyebrow glass">
+        <span class="eyebrow-dot"></span>
+        <span>Windows &amp; macOS • Built with Rust &amp; Tauri v2</span>
+      </div>
+
+      <h1>Indonesian radio,<br />reimagined in Liquid Glass.</h1>
+
+      <p class="subtitle">
+        Stream 1,250+ Indonesian radio stations in a featherweight desktop player featuring an Adaptive Dynamic Island, Stream Recorder, Radio Map, and Ambient Sound Mixer.
+      </p>
+
+      <div class="hero-actions">
+        <a href="#download" class="btn-primary" id="heroDownloadBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span id="heroDownloadLabel">Download Latest</span>
+        </a>
+        <a href="https://github.com/khoirulaksara/archradio" target="_blank" rel="noopener" class="btn-secondary glass">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-2.16c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.02 11.02 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.4-5.25 5.68.41.36.78 1.06.78 2.13v3.16c0 .31.21.66.79.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+          <span>Source Code</span>
+        </a>
+      </div>
+
+      <div class="hero-meta" id="heroMeta">Free &amp; Open Source (MIT) • Windows 10/11 &amp; macOS 10.15+</div>
+
+      <!-- Interactive Liquid Glass Preview -->
+      <div class="showcase">
+        <div class="demo-island glass" title="Hover to preview Dynamic Island">
+          <img src="icon.png" alt="Station" />
+          <div class="demo-island-text">
+            <div class="demo-island-title">Prambors FM Jakarta</div>
+            <div class="demo-island-sub">Live • Now playing</div>
+          </div>
+          <div class="demo-eq" aria-hidden="true">
+            <span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+
+        <div class="demo-app glass" id="demoApp">
+          <div class="demo-row active">
+            <span class="demo-dot"></span>
+            <span>Prambors FM</span>
+            <span class="demo-city">Jakarta</span>
+          </div>
+          <div class="demo-row">
+            <span class="demo-dot"></span>
+            <span>Hard Rock FM</span>
+            <span class="demo-city">Bandung</span>
+          </div>
+          <div class="demo-row">
+            <span class="demo-dot"></span>
+            <span>Swaragama FM</span>
+            <span class="demo-city">Yogyakarta</span>
+          </div>
+        </div>
+
+        <div class="demo-theme-bar" role="group" aria-label="Preview theme">
+          <button class="demo-theme-btn active" onclick="setDemoTheme('dark', this)">Liquid Dark</button>
+          <button class="demo-theme-btn" onclick="setDemoTheme('light', this)">Liquid Light</button>
+          <button class="demo-theme-btn" onclick="setDemoTheme('oled', this)">OLED</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="section-head">
+        <h2>Crafted to stay out of your way.</h2>
+        <p>Every detail tuned for daily listening while you work, code, or relax.</p>
+      </div>
+
+      <div class="grid">
+        <div class="card glass">
+          <div class="card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="8" rx="4"></rect><circle cx="8" cy="10" r="1.2" fill="currentColor"></circle></svg>
+          </div>
+          <h3>Adaptive Dynamic Island</h3>
+          <p>Floating pill on macOS and an unobtrusive 9px sound-reactive top lip on Windows that blooms on hover with scroll-wheel volume.</p>
+        </div>
+
+        <div class="card glass">
+          <div class="card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
+          </div>
+          <h3>Indonesia Radio Map</h3>
+          <p>Explore 1,250+ stations across the archipelago by tapping glowing city dots, or hit Surprise Me to discover new local broadcasts.</p>
+        </div>
+
+        <div class="card glass">
+          <div class="card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+          </div>
+          <h3>Ambient Sound Mixer</h3>
+          <p>Blend procedural Rain, Vinyl Crackle, or Warm Noise right over your radio using pure Web Audio synthesis — zero extra audio files.</p>
+        </div>
+
+        <div class="card glass">
+          <div class="card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"></circle></svg>
+          </div>
+          <h3>Stream Recorder &amp; Hotkeys</h3>
+          <p>Record live HTTP or HLS broadcasts directly to Music/Arch Radio and control playback globally from any app.</p>
+        </div>
+
+        <div class="card glass">
+          <div class="card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          </div>
+          <h3>Radio Alarm &amp; Sleep Timer</h3>
+          <p>Wake up to your favorite morning news station with OS notifications, or fall asleep with an automatic shutdown timer.</p>
+        </div>
+
+        <div class="card glass">
+          <div class="card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+          </div>
+          <h3>Rust Core &amp; Offline Cache</h3>
+          <p>Tiny memory footprint powered by Tauri v2, local station &amp; city caching, audio output switching, and JSON favorites backup.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="section-head">
+        <h2>Download Arch Radio</h2>
+        <p id="releaseSubtitle">Always up to date with built-in automatic updates.</p>
+      </div>
+
+      <div class="dl-grid">
+        <div class="dl-card glass">
+          <div class="dl-card-head">
+            <h3>Windows</h3>
+            <span class="dl-tag">Windows 10 / 11 (x64)</span>
+          </div>
+          <div class="dl-list">
+            <a id="dlWinMsi" href="https://github.com/khoirulaksara/archradio/releases/latest" class="dl-btn">
+              <span>MSI Installer (Recommended)</span>
+              <span>.msi</span>
+            </a>
+            <a id="dlWinExe" href="https://github.com/khoirulaksara/archradio/releases/latest" class="dl-btn">
+              <span>NSIS Setup Installer</span>
+              <span>-setup.exe</span>
+            </a>
+            <a id="dlWinPortable" href="https://github.com/khoirulaksara/archradio/releases/latest" class="dl-btn">
+              <span>Portable Executable</span>
+              <span>-Portable.exe</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="dl-card glass">
+          <div class="dl-card-head">
+            <h3>macOS</h3>
+            <span class="dl-tag">macOS 10.15+</span>
+          </div>
+          <div class="dl-list">
+            <a id="dlMacArm" href="https://github.com/khoirulaksara/archradio/releases/latest" class="dl-btn">
+              <span>Apple Silicon (M1 / M2 / M3 / M4)</span>
+              <span>aarch64.dmg</span>
+            </a>
+            <a id="dlMacIntel" href="https://github.com/khoirulaksara/archradio/releases/latest" class="dl-btn">
+              <span>Intel Mac</span>
+              <span>x86_64.dmg</span>
+            </a>
+          </div>
+          <div class="mac-note">
+            Unsigned macOS build — if Gatekeeper blocks first launch, run once in Terminal:
+            <div class="code-copy" onclick="copyMacFix()">
+              <code>xattr -cr "/Applications/Arch Radio.app"</code>
+              <button type="button" id="copyBtn">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div>Arch Radio • MIT License • Built by Khoirul Aksara</div>
+      <div class="links">
+        <a href="https://github.com/khoirulaksara/archradio" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/khoirulaksara/archradio/releases" target="_blank" rel="noopener">All Releases</a>
+        <a href="https://github.com/khoirulaksara/archradio/issues" target="_blank" rel="noopener">Report Issue</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    function setDemoTheme(theme, btn) {
+      const app = document.getElementById('demoApp');
+      app.classList.remove('light', 'oled');
+      if (theme === 'light') app.classList.add('light');
+      if (theme === 'oled') app.classList.add('oled');
+      document.querySelectorAll('.demo-theme-btn').forEach((b) => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+
+    function copyMacFix() {
+      const cmd = 'xattr -cr "/Applications/Arch Radio.app"';
+      navigator.clipboard.writeText(cmd).then(() => {
+        const btn = document.getElementById('copyBtn');
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 1800);
+      }).catch(() => {});
+    }
+
+    (async function hydrateLatestRelease() {
+      const fallbackUrl = 'https://github.com/khoirulaksara/archradio/releases/latest';
+      const isMac = /Mac|Macintosh/i.test(navigator.userAgent);
+      const isWin = /Win/i.test(navigator.userAgent);
+      const heroBtn = document.getElementById('heroDownloadBtn');
+      const heroLabel = document.getElementById('heroDownloadLabel');
+
+      if (isMac) heroLabel.textContent = 'Download for macOS';
+      else if (isWin) heroLabel.textContent = 'Download for Windows';
+
+      try {
+        const res = await fetch('https://api.github.com/repos/khoirulaksara/archradio/releases/latest');
+        if (!res.ok) return;
+        const rel = await res.json();
+        const tag = rel.tag_name || '';
+        const assets = Array.isArray(rel.assets) ? rel.assets : [];
+
+        if (tag) {
+          document.getElementById('navVersion').textContent = tag;
+          document.getElementById('releaseSubtitle').textContent = `Latest release ${tag} • Built-in automatic updates.`;
+        }
+
+        const findAsset = (pred) => assets.find((a) => a && a.name && pred(a.name.toLowerCase()));
+        const winMsi = findAsset((n) => n.endsWith('.msi'));
+        const winExe = findAsset((n) => n.endsWith('-setup.exe'));
+        const winPort = findAsset((n) => n.includes('portable') && n.endsWith('.exe'));
+        const macArm = findAsset((n) => n.includes('aarch64') && n.endsWith('.dmg'));
+        const macIntel = findAsset((n) => n.includes('x86_64') && n.endsWith('.dmg'));
+
+        if (winMsi) document.getElementById('dlWinMsi').href = winMsi.browser_download_url;
+        if (winExe) document.getElementById('dlWinExe').href = winExe.browser_download_url;
+        if (winPort) document.getElementById('dlWinPortable').href = winPort.browser_download_url;
+        if (macArm) document.getElementById('dlMacArm').href = macArm.browser_download_url;
+        if (macIntel) document.getElementById('dlMacIntel').href = macIntel.browser_download_url;
+
+        if (isMac && macArm) {
+          heroBtn.href = macArm.browser_download_url;
+          heroLabel.textContent = `Download for macOS (${tag})`;
+        } else if (isWin && winMsi) {
+          heroBtn.href = winMsi.browser_download_url;
+          heroLabel.textContent = `Download for Windows (${tag})`;
+        } else {
+          heroBtn.href = fallbackUrl;
+        }
+      } catch {}
+    })();
+  </script>
+</body>
+</html>
