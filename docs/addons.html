@@ -371,20 +371,49 @@
     }
     .check-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
 
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; }
-    .chip {
-      display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 11px;
-      border-radius: 999px; background: rgba(56, 189, 248, 0.14);
-      border: 1px solid rgba(56, 189, 248, 0.34); color: #e0f2fe;
-      font-size: 11.5px; font-weight: 600; cursor: pointer;
+    .chips { display: flex; flex-direction: column; gap: 5px; min-height: 28px; }
+    .layer-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 8px 6px 10px;
+      border-radius: 11px;
+      background: rgba(56, 189, 248, 0.10);
+      border: 1px solid rgba(56, 189, 248, 0.26);
+      color: #e0f2fe;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: grab;
+      user-select: none;
+      transition: background 0.14s, border-color 0.14s, transform 0.12s;
     }
-    .chip.selected { background: rgba(56, 189, 248, 0.34); border-color: var(--accent); color: #fff; }
-    .chip-x {
-      width: 16px; height: 16px; border-radius: 50%;
+    .layer-row:active { cursor: grabbing; }
+    .layer-row.selected {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .layer-row.drag-over {
+      border-color: #fff;
+      box-shadow: 0 -2px 0 var(--accent);
+    }
+    .layer-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .layer-grip { color: var(--muted); font-size: 12px; letter-spacing: -1px; }
+    .layer-tag {
+      font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      padding: 1px 6px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08); color: var(--muted);
+    }
+    .layer-tag.front { background: rgba(56, 189, 248, 0.25); color: #bae6fd; }
+    .layer-acts { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .layer-btn {
+      width: 22px; height: 22px; padding: 0; border-radius: 7px;
       display: inline-flex; align-items: center; justify-content: center;
-      background: rgba(7, 9, 15, 0.55); color: #cbd5e1; font-size: 11px; line-height: 1;
+      font-size: 11px; line-height: 1;
+      background: rgba(7, 9, 15, 0.45); border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #cbd5e1;
     }
-    .chip-x:hover { background: var(--danger); color: #fff; }
+    .layer-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+    .layer-btn.del:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
     .empty-hint { color: var(--muted); font-size: 12px; font-style: italic; }
 
     .dropzone {
@@ -489,7 +518,7 @@
         <a href="index.html" class="brand">
           <img src="icon.png" alt="Arch Radio" />
           <span>Arch Radio</span>
-          <span class="version-pill">v26.12.50</span>
+          <span class="version-pill">v26.12.51</span>
         </a>
         <div class="nav-links">
           <a href="index.html#screens" class="nav-link hide-sm">Screens</a>
@@ -554,7 +583,7 @@
 
           <div class="card">
             <div class="card-title">
-              <span>Active Components (Click to Edit)</span>
+              <span>Layer Order (Top = Front · Drag or ↑/↓)</span>
               <button class="sm danger" id="btnClearAll">Clear</button>
             </div>
             <div class="chips" id="activeChips"></div>
@@ -580,6 +609,10 @@
                 <select id="selFeedback"></select>
               </div>
             </div>
+            <div class="field">
+              <label>Mirror &amp; Kaleidoscope Symmetry (sSymmetry)</label>
+              <select id="selSymmetry"></select>
+            </div>
             <div class="grid-2">
               <div class="field">
                 <label>Background (sBgColor)</label>
@@ -599,6 +632,10 @@
             <div class="grid-2" style="margin-bottom: 6px;">
               <label class="check-row"><input type="checkbox" id="chkCycleTint"> Rainbow Cycle (bCycleTint)</label>
               <label class="check-row"><input type="checkbox" id="chkStationCover" checked> Radio Cover (when no image)</label>
+              <label class="check-row"><input type="checkbox" id="chkBloom"> Optical Bloom (bBloom)</label>
+              <label class="check-row"><input type="checkbox" id="chkChromatic"> Chromatic Glitch (bChromatic)</label>
+              <label class="check-row"><input type="checkbox" id="chkPixelate"> Retro Pixelate (bPixelate)</label>
+              <label class="check-row"><input type="checkbox" id="chkSolarize"> Beat Solarize (bSolarize)</label>
             </div>
             <div class="field">
               <label>Zoom <strong id="valZoom">1.016</strong></label>
@@ -712,7 +749,17 @@
         'custom', 'celestial', 'cyber', 'synthwave', 'vaporwave',
         'crt', 'amber', 'fire', 'sakura', 'emerald', 'ocean', 'violet', 'rainbow'
       ];
-      const FEEDBACK_MODES = ['radial', 'mist', 'swirl', 'tunnel', 'none'];
+      const FEEDBACK_MODES = ['radial', 'mist', 'melt', 'liquid', 'swirl', 'vortex', 'kaleido', 'ripple', 'tunnel', 'none'];
+      const TEXT_ANIMS = ['float', 'fade', 'pulse', 'marquee', 'glitch', 'typewriter'];
+      const TEXT_STYLES = ['neon', 'retro', 'outline', 'solid'];
+      const SYMMETRY_MODES = [
+        { v: 'none', label: 'None (Normal)' },
+        { v: 'mirrorx', label: 'Butterfly Mirror X (Left/Right)' },
+        { v: 'mirrory', label: 'Water Mirror Y (Top/Bottom)' },
+        { v: 'quad', label: 'Quad Kaleidoscope (4-Way Mirror)' },
+        { v: 'kaleido6', label: 'Mandala Kaleidoscope (6-Fold)' },
+        { v: 'kaleido8', label: 'Mandala Kaleidoscope (8-Fold)' }
+      ];
       const IMAGE_BLENDS = ['normal', 'screen', 'lighten'];
       const IMAGE_ANIMS = ['none', 'walk', 'float', 'orbit', 'breathe', 'sway', 'spin'];
       const WAVE_MODES = [
@@ -727,6 +774,33 @@
       ];
 
       const CATALOG = [
+        { id: 'bLiquidDrip', name: 'Liquid Melt Drips', kind: 'layer', group: 'Generative & Physics', desc: 'Glowing molten paint drips melting slowly from the top with falling droplets.' },
+        { id: 'bLiquidWave', name: 'Liquid Surface Wave', kind: 'layer', group: 'Generative & Physics', desc: 'Layered glowing molten / ocean liquid surface undulating across the bottom.' },
+        { id: 'bFlowField', name: 'Flow Field Silk', kind: 'layer', group: 'Generative & Physics', desc: 'Luminous curl/flow-field silk strokes streaming organically like liquid ink.' },
+        { id: 'bPlexus', name: 'Plexus Neural Web', kind: 'layer', group: 'Generative & Physics', desc: 'Drifting star nodes automatically linked by glowing proximity laser lines.' },
+        { id: 'bMagField', name: 'Magnetic Dipole Flux', kind: 'layer', group: 'Generative & Physics', desc: 'Curving magnetic dipole field lines with traveling energy beads.' },
+        { id: 'bAttractor', name: 'Lorenz 3D Attractor', kind: 'layer', group: 'Generative & Physics', desc: 'Real 3D Lorenz chaotic strange attractor ribbon twisting through space.' },
+        { id: 'bCaustics', name: 'Water Caustics', kind: 'layer', group: 'Generative & Physics', desc: 'Shimmering underwater caustic light mesh undulating smoothly.' },
+        { id: 'bTesseract', name: '4D Tesseract Cube', kind: 'layer', group: 'Mandala & Geometry', desc: 'True 4D hypercube wireframe rotating across XW, YZ, and XZ planes.' },
+        { id: 'bInfinityMirror', name: 'Infinity Mirror', kind: 'layer', group: 'Mandala & Geometry', desc: 'Recursive glowing polygons receding infinitely into twisting depth.' },
+        { id: 'bMagicCircle', name: 'Arcane Magic Circle', kind: 'layer', group: 'Mandala & Geometry', desc: 'Anime/fantasy transmutation circle with rotating runes, glyphs, and stars.' },
+        { id: 'bGoldenSpiral', name: 'Golden Ratio Spiral', kind: 'layer', group: 'Mandala & Geometry', desc: 'Continuously spinning Fibonacci golden-ratio logarithmic spirals & phyllotaxis seeds.' },
+        { id: 'bMandala', name: 'Sacred Mandala', kind: 'layer', group: 'Mandala & Geometry', desc: 'Counter-rotating lotus mandala petals, ornate star rosette, and jewel tips.' },
+        { id: 'bButterfly', name: 'Butterfly Curve', kind: 'layer', group: 'Mandala & Geometry', desc: 'Luminous mathematical butterfly wings gently flapping with audio.' },
+        { id: 'bSpirograph', name: 'Spirograph Lace', kind: 'layer', group: 'Mandala & Geometry', desc: 'Hypnotic Lissajous & hypotrochoid neon silk geometry.' },
+        { id: 'bSacredGeo', name: 'Flower of Life', kind: 'layer', group: 'Mandala & Geometry', desc: 'Interlocking sacred geometry circles and counter-rotating Merkaba star.' },
+        { id: 'bFractal', name: 'Fractal Tree', kind: 'layer', group: 'Mandala & Geometry', desc: 'Audio-reactive glowing recursive fractal branches.' },
+        { id: 'bBlackHole', name: 'Cosmic Black Hole', kind: 'layer', group: 'Cosmic & 3D Space', desc: 'Event horizon core ringed by a tilted accretion disk with orbiting plasma streaks.' },
+        { id: 'bWormhole', name: 'Spacetime Wormhole', kind: 'layer', group: 'Cosmic & 3D Space', desc: 'Bending Interstellar-style curving wormhole throat wireframe.' },
+        { id: 'bGalaxy', name: 'Spiral Galaxy', kind: 'layer', group: 'Cosmic & 3D Space', desc: 'Tilted 3-arm rotating cosmic stardust galaxy.' },
+        { id: 'bTunnelRings', name: '3D Portal Tunnel', kind: 'layer', group: 'Cosmic & 3D Space', desc: 'Infinite twisting 3D geometric rings rushing toward the viewer.' },
+        { id: 'bDNAHelix', name: '3D DNA Helix', kind: 'layer', group: 'Cosmic & 3D Space', desc: 'Rotating double-helix energy strand with glowing rungs.' },
+        { id: 'bOrbitOrbs', name: 'Orbiting Orbs', kind: 'layer', group: 'Cosmic & 3D Space', desc: 'Glowing 3D orbiting elemental energy orbs with trails (3 = Quas/Wex/Exort).' },
+        { id: 'bShockwave', name: 'Beat Shockwaves', kind: 'layer', group: 'Cosmic & 3D Space', desc: 'Expanding glowing energy shockwave rings triggered on bass kicks.' },
+        { id: 'bFlame', name: 'Spirit Flame Orb', kind: 'layer', group: 'Cosmic & 3D Space', desc: 'Gently wobbling blazing orb with a flickering flame plume and wisps rising upward.' },
+        { id: 'bMetaballs', name: 'Liquid Metaballs', kind: 'layer', group: 'Cosmic & 3D Space', desc: 'Glowing morphing lava-lamp energy orbs.' },
+        { id: 'bFireworks', name: 'Starburst Fireworks', kind: 'layer', group: 'Cosmic & 3D Space', desc: 'Colorful supernova firework bursts on strong beat peaks.' },
+        { id: 'bPlasma', name: 'Liquid Plasma', kind: 'layer', group: 'Backdrop & Retro', desc: 'Smooth organic MilkDrop plasma blobs & psychedelic color currents.' },
         { id: 'bNebula', name: 'Nebula Clouds', kind: 'layer', group: 'Backdrop & Retro', desc: 'Soft drifting cosmic aura clouds behind the stage.' },
         { id: 'bHorizon', name: 'Horizon Backlight', kind: 'layer', group: 'Backdrop & Retro', desc: 'Dual-tone horizon glow and center backlight.' },
         { id: 'bStarfield', name: '3D Starfield Warp', kind: 'layer', group: 'Backdrop & Retro', desc: '3D star streaks flying outward from the center.' },
@@ -744,8 +818,11 @@
         { id: 'bImageRays', name: 'Volumetric Light Rays', kind: 'layer', group: 'Stage Ornaments', desc: 'Fanning volumetric light beams behind the center.' },
         { id: 'bLasers', name: 'Concert Lasers', kind: 'layer', group: 'Stage Ornaments', desc: 'Sweeping diagonal club laser beams.' },
         { id: 'bWingSilk', name: 'Wing Silk Trails', kind: 'layer', group: 'Stage Ornaments', desc: 'Dual calligraphic light trails flowing off both sides.' },
+        { id: 'bTesla', name: 'Tesla Coil Arcs', kind: 'layer', group: 'Stage Ornaments', desc: 'Active radial branching electric plasma arcs radiating from the center.' },
         { id: 'bLightning', name: 'Plasma Lightning', kind: 'layer', group: 'Stage Ornaments', desc: 'Electric plasma bolts flashing on strong beats.' },
+        { id: 'bFog', name: 'Volumetric Ground Fog', kind: 'layer', group: 'Stage Ornaments', desc: 'Soft rolling mist plumes drifting across the lower stage (great in front of images!).' },
         { id: 'bFootRipple', name: 'Floor Foot Ripples', kind: 'layer', group: 'Stage Ornaments', desc: 'Expanding perspective floor ripples beneath the subject.' },
+        { id: 'p:butterflies', name: 'Flapping Butterflies', kind: 'particle', group: 'Particles', desc: 'Animated luminous butterflies fluttering across the screen.' },
         { id: 'p:embers', name: 'Embers (Rising)', kind: 'particle', group: 'Particles', desc: 'Slow-rising luminous ash embers.' },
         { id: 'p:sparks', name: 'Radial Sparks', kind: 'particle', group: 'Particles', desc: 'Outward symmetric starlight sparks.' },
         { id: 'p:feathers', name: 'Luminous Feathers', kind: 'particle', group: 'Particles', desc: 'Gently swaying curved glowing feathers.' },
@@ -755,43 +832,92 @@
         { id: 'p:fireflies', name: 'Orbiting Fireflies', kind: 'particle', group: 'Particles', desc: 'Orbiting fireflies with soft trails.' },
         { id: 'p:shards', name: '3D Crystal Shards', kind: 'particle', group: 'Particles', desc: 'Rotating 3D geometric crystal shards.' },
         { id: 'p:bubbles', name: 'Bokeh Bubbles', kind: 'particle', group: 'Particles', desc: 'Translucent rising bokeh rings.' },
-        { id: 'custom_image', name: 'Custom Image (sImage)', kind: 'image', group: 'Subject Artwork', desc: 'Place your own PNG/WebP sticker or silhouette in the center.' }
+        { id: 'p:notes', name: 'Musical Notes', kind: 'particle', group: 'Particles', desc: 'Glowing musical notes drifting gently upward.' },
+        { id: 'p:comet', name: 'Shooting Comets', kind: 'particle', group: 'Particles', desc: 'Streaking luminous comets flashing across the sky.' },
+        { id: 'custom_image', name: 'Custom Image (sImage)', kind: 'image', group: 'Subject Artwork', desc: 'Place your own PNG/WebP sticker or silhouette in the center.' },
+        { id: 'custom_text', name: 'Custom Text (sText)', kind: 'text', group: 'Subject Artwork', desc: 'Add animated custom text or cycling quotes (separate with |) anywhere in the layer stack.' }
       ];
 
       const TEMPLATES = {
+        'Neon Liquid Melt': {
+          name: 'Neon Liquid Melt', palette: 'synthwave', feedback: 'melt', symmetry: 'none', bg: '#06020d',
+          layers: ['bPlasma', 'bLiquidDrip', 'bMetaballs', 'bLiquidWave'], particles: ['bubbles'], pcount: 20, pspeed: 0.9, bloom: true
+        },
+        'Cyber Text Glitch': {
+          name: 'Cyber Signal', palette: 'cyber', feedback: 'liquid', symmetry: 'none', bg: '#03060e',
+          layers: ['bStarfield', 'bRetroWave', 'bScanlines'], particles: ['rain'], pcount: 30, pspeed: 1.0,
+          textEnabled: true, text: 'ARCH RADIO|ON AIR|NIGHT DRIVE', textAnim: 'glitch', textStyle: 'retro', textSize: 1.35, textY: 0.36, chromatic: true
+        },
+        'Flow Field Silk': {
+          name: 'Liquid Ink Flow', palette: 'ocean', feedback: 'mist', symmetry: 'mirrorx', bg: '#03060f',
+          layers: ['bCaustics', 'bFlowField', 'bAttractor'], particles: ['fireflies'], pcount: 24, pspeed: 1.0, bloom: true
+        },
+        '4D Tesseract Plexus': {
+          name: 'Hypercube Matrix', palette: 'cyber', feedback: 'radial', symmetry: 'none', bg: '#040610',
+          layers: ['bPlexus', 'bInfinityMirror', 'bTesseract', 'bShockwave'], particles: ['shards'], pcount: 24, pspeed: 1.0, bloom: true
+        },
+        'Arcane Tesla Ritual': {
+          name: 'Arcane Tesla Circle', palette: 'violet', feedback: 'swirl', symmetry: 'none', bg: '#050311',
+          layers: ['bNebula', 'bMagicCircle', 'bOrbitOrbs', 'bTesla', 'bFog'], particles: ['embers'], pcount: 30, pspeed: 1.0, orbCount: 3, bloom: true
+        },
+        'Spirit Flame': {
+          name: 'Spirit Flame', palette: 'fire', feedback: 'mist', symmetry: 'none', bg: '#050204',
+          layers: ['bHorizon', 'bFlame', 'bShockwave'], particles: ['embers'], pcount: 34, pspeed: 1.0, bloom: true
+        },
+        'Golden Ratio Spiral': {
+          name: 'Golden Ratio Vortex', palette: 'celestial', feedback: 'swirl', symmetry: 'none', bg: '#04030c',
+          layers: ['bNebula', 'bGoldenSpiral', 'bSacredGeo', 'bShockwave'], particles: ['embers'], pcount: 26, pspeed: 0.95, bloom: true
+        },
+        'Cosmic Black Hole': {
+          name: 'Event Horizon', palette: 'fire', feedback: 'vortex', symmetry: 'none', bg: '#030206',
+          layers: ['bStarfield', 'bWormhole', 'bBlackHole', 'bShockwave'], particles: ['comet', 'embers'], pcount: 28, pspeed: 1.0, bloom: true
+        },
+        'Sacred Mandala': {
+          name: 'Lotus Mandala', palette: 'rainbow', feedback: 'kaleido', symmetry: 'kaleido8', bg: '#05030e',
+          layers: ['bPlasma', 'bMandala', 'bSacredGeo', 'bShockwave'], particles: ['fireflies'], pcount: 24, pspeed: 0.9, bloom: true
+        },
+        'Butterfly Mirage': {
+          name: 'Butterfly Mirage', palette: 'violet', feedback: 'swirl', symmetry: 'mirrorx', bg: '#050311',
+          layers: ['bNebula', 'bButterfly', 'bSpirograph', 'bWingSilk'], particles: ['butterflies', 'embers'], pcount: 20, pspeed: 0.95, bloom: true
+        },
+        'Invoker Arcane Orbs': {
+          name: 'Invoker — Quas Wex Exort', palette: 'violet', feedback: 'swirl', symmetry: 'none', bg: '#050311',
+          layers: ['bNebula', 'bSacredGeo', 'bHalo', 'bOrbitOrbs', 'bWingSilk', 'bLightning', 'bShockwave'],
+          particles: ['embers', 'fireflies', 'shards'], pcount: 32, pspeed: 1.05, orbCount: 3, bloom: true
+        },
         '80s Outrun Synthwave': {
-          name: 'Outrun Highway 1984', palette: 'synthwave', feedback: 'mist', bg: '#060312',
+          name: 'Outrun Highway 1984', palette: 'synthwave', feedback: 'mist', symmetry: 'none', bg: '#060312',
           layers: ['bStarfield', 'bRetroSun', 'bRetroMountains', 'bRunway', 'bRetroWave', 'bScanlines'],
           particles: [], pcount: 26, pspeed: 1.05
         },
         'Celestial Seraph': {
-          name: 'Celestial Walk', palette: 'celestial', feedback: 'mist', bg: '#03050c',
+          name: 'Celestial Walk', palette: 'celestial', feedback: 'mist', symmetry: 'none', bg: '#03050c',
           layers: ['bHorizon', 'bRunway', 'bHalo', 'bWingSilk'],
           particles: ['embers'], pcount: 38, pspeed: 1.0,
           imageAnim: 'walk', imageBlend: 'normal', imageScale: 0.52, imageGlow: false, mirrorFloor: true, beatStrength: 0.06
         },
         'Retro CRT Deck': {
-          name: 'Phosphor Oscilloscope', palette: 'crt', feedback: 'none', bg: '#020a05',
+          name: 'Phosphor Oscilloscope', palette: 'crt', feedback: 'none', symmetry: 'none', bg: '#020a05',
           layers: ['bRetroWave', 'bRetroBars', 'bScanlines'],
           particles: [], pcount: 20, pspeed: 1.0
         },
         'Sakura Moonlight': {
-          name: 'Sakura Moonlight', palette: 'sakura', feedback: 'mist', bg: '#09040c',
+          name: 'Sakura Moonlight', palette: 'sakura', feedback: 'mist', symmetry: 'none', bg: '#09040c',
           layers: ['bNebula', 'bHorizon', 'bImageAurora'],
           particles: ['petals', 'fireflies'], pcount: 28, pspeed: 0.9
         },
         'Cyber Club Lasers': {
-          name: 'Neon Club Pulse', palette: 'cyber', feedback: 'radial', bg: '#03040d',
+          name: 'Neon Club Pulse', palette: 'cyber', feedback: 'radial', symmetry: 'none', bg: '#03040d',
           layers: ['bStarfield', 'bLasers', 'bRingEq', 'bLightning'],
-          particles: ['shards', 'sparks'], pcount: 30, pspeed: 1.25
+          particles: ['shards', 'sparks'], pcount: 30, pspeed: 1.25, chromatic: true
         },
         'Matrix Rain': {
-          name: 'Digital Rain', palette: 'crt', feedback: 'none', bg: '#010703',
+          name: 'Digital Rain', palette: 'crt', feedback: 'none', symmetry: 'none', bg: '#010703',
           layers: ['bMatrix', 'bRetroWave', 'bScanlines'],
           particles: [], pcount: 20, pspeed: 1.0
         },
         'Blank Canvas': {
-          name: 'Custom Preset', palette: 'cyber', feedback: 'radial', bg: '#04060d',
+          name: 'Custom Preset', palette: 'cyber', feedback: 'radial', symmetry: 'none', bg: '#04060d',
           layers: [], particles: [], pcount: 28, pspeed: 1.0
         }
       };
@@ -800,15 +926,23 @@
         name: 'Outrun Highway 1984',
         palette: 'synthwave',
         feedback: 'mist',
+        symmetry: 'none',
         bgColor: '#060312',
         waveHex: '#5ce1ff',
         cycleTint: false,
         stationCover: true,
+        bloom: false,
+        chromatic: false,
+        pixelate: false,
+        solarize: false,
+        mandalaFolds: 8,
+        orbCount: 3,
         zoom: 1.016,
         rot: 0.0,
         decay: 0.92,
         layers: new Set(),
         particles: new Set(),
+        layerOrder: [], // back-to-front draw order of active component IDs
         pcount: 30,
         pspeed: 1.0,
         rainbowSparks: true,
@@ -831,6 +965,12 @@
         imageBeat: true,
         beatStrength: 0.10,
         mirrorFloor: false,
+        textEnabled: false,
+        text: 'ARCH RADIO|LIVE',
+        textSize: 1.20,
+        textY: 0.34,
+        textAnim: 'float',
+        textStyle: 'neon',
         selectedComp: 'bRetroSun',
         previewMode: 'single',
         playing: true,
@@ -860,6 +1000,13 @@
         selFeedback.appendChild(opt);
       });
 
+      const selSymmetry = document.getElementById('selSymmetry');
+      SYMMETRY_MODES.forEach((s) => {
+        const opt = document.createElement('option');
+        opt.value = s.v; opt.textContent = s.label;
+        selSymmetry.appendChild(opt);
+      });
+
       function hexToRgbNorm(hex) {
         const s = (hex || '#5ce1ff').replace('#', '');
         const full = s.length === 3 ? s.split('').map((c) => c + c).join('') : s;
@@ -870,6 +1017,7 @@
 
       function isCompActive(id) {
         if (id === 'custom_image') return state.imageEnabled;
+        if (id === 'custom_text') return state.textEnabled;
         if (id.startsWith('p:')) return state.particles.has(id.slice(2));
         return state.layers.has(id);
       }
@@ -877,12 +1025,35 @@
       function setCompActive(id, on) {
         if (id === 'custom_image') {
           state.imageEnabled = !!on;
+        } else if (id === 'custom_text') {
+          state.textEnabled = !!on;
         } else if (id.startsWith('p:')) {
           const k = id.slice(2);
           if (on) state.particles.add(k); else state.particles.delete(k);
         } else {
           if (on) state.layers.add(id); else state.layers.delete(id);
         }
+        if (on) {
+          if (!state.layerOrder.includes(id)) {
+            // Insert before scanlines if present, otherwise on top
+            const scanIdx = state.layerOrder.indexOf('bScanlines');
+            if (scanIdx !== -1 && id !== 'bScanlines') {
+              state.layerOrder.splice(scanIdx, 0, id);
+            } else {
+              state.layerOrder.push(id);
+            }
+          }
+        } else {
+          state.layerOrder = state.layerOrder.filter((x) => x !== id);
+        }
+      }
+
+      function syncLayerOrderWithActives() {
+        const activeIds = CATALOG.filter((c) => isCompActive(c.id)).map((c) => c.id);
+        state.layerOrder = state.layerOrder.filter((id) => activeIds.includes(id));
+        activeIds.forEach((id) => {
+          if (!state.layerOrder.includes(id)) state.layerOrder.push(id);
+        });
       }
 
       function buildMilkText() {
@@ -902,7 +1073,14 @@
           `sFeedback=${state.feedback}`,
           `sBgColor=${state.bgColor}`
         ];
+        if (state.symmetry && state.symmetry !== 'none') lines.push(`sSymmetry=${state.symmetry}`);
         if (state.cycleTint) lines.push('bCycleTint=1');
+        if (state.bloom) lines.push('bBloom=1');
+        if (state.chromatic) lines.push('bChromatic=1');
+        if (state.pixelate) lines.push('bPixelate=1');
+        if (state.solarize) lines.push('bSolarize=1');
+        if (state.layers.has('bMandala')) lines.push(`nMandalaFolds=${state.mandalaFolds}`);
+        if (state.layers.has('bOrbitOrbs')) lines.push(`nOrbCount=${state.orbCount}`);
 
         if (state.imageEnabled && state.imageName) {
           lines.push(
@@ -919,6 +1097,16 @@
           );
         } else {
           lines.push(`bStationCover=${state.stationCover ? 1 : 0}`);
+        }
+
+        if (state.textEnabled && state.text.trim()) {
+          lines.push(
+            `sText=${state.text.trim()}`,
+            `fTextSize=${state.textSize.toFixed(2)}`,
+            `fTextY=${state.textY.toFixed(2)}`,
+            `sTextAnim=${state.textAnim}`,
+            `sTextStyle=${state.textStyle}`
+          );
         }
 
         CATALOG.filter((c) => c.kind === 'layer').forEach((c) => {
@@ -948,6 +1136,11 @@
           );
         } else {
           lines.push('fWaveAlpha=0.00');
+        }
+
+        syncLayerOrderWithActives();
+        if (state.layerOrder.length > 1) {
+          lines.push(`sLayerOrder=${state.layerOrder.join(',')}`);
         }
 
         return lines.join('\n') + '\n';
@@ -990,29 +1183,101 @@
         });
       }
 
+      let draggedLayerId = null;
+
+      function moveLayer(id, delta) {
+        syncLayerOrderWithActives();
+        const idx = state.layerOrder.indexOf(id);
+        if (idx === -1) return;
+        // delta > 0 means bring forward (closer to end of back-to-front draw array)
+        const nextIdx = Math.max(0, Math.min(state.layerOrder.length - 1, idx + delta));
+        if (nextIdx === idx) return;
+        state.layerOrder.splice(idx, 1);
+        state.layerOrder.splice(nextIdx, 0, id);
+        refreshAllUI();
+        const comp = CATALOG.find((c) => c.id === id);
+        statusText.textContent = `Reordered: ${comp ? comp.name : id}`;
+      }
+
       function renderActiveChips() {
+        syncLayerOrderWithActives();
         const wrap = document.getElementById('activeChips');
         wrap.innerHTML = '';
-        const actives = CATALOG.filter((c) => isCompActive(c.id));
-        document.getElementById('activeCountText').textContent = `${actives.length} active`;
-        if (actives.length === 0) {
-          wrap.innerHTML = '<span class="empty-hint">No active components. Pick effects from the left panel.</span>';
+        const ordered = [...state.layerOrder];
+        document.getElementById('activeCountText').textContent = `${ordered.length} active`;
+        if (ordered.length === 0) {
+          wrap.innerHTML = '<span class="empty-hint">No active layers. Pick components on the left, then drag to place effects in front of or behind your image.</span>';
           return;
         }
-        actives.forEach((c) => {
-          const chip = document.createElement('span');
-          chip.className = `chip${state.selectedComp === c.id ? ' selected' : ''}`;
-          chip.innerHTML = `<span>${c.name}</span><span class="chip-x" title="Remove">×</span>`;
-          chip.addEventListener('click', (e) => {
-            if (e.target.classList.contains('chip-x')) {
-              setCompActive(c.id, false);
-              refreshAllUI();
+        // Display Front (drawn last) at TOP, Back (drawn first) at BOTTOM (Photoshop/Figma style)
+        const displayList = [...ordered].reverse();
+        displayList.forEach((id, dispIdx) => {
+          const c = CATALOG.find((x) => x.id === id);
+          if (!c) return;
+          const isFront = dispIdx === 0;
+          const isBack = dispIdx === displayList.length - 1;
+          const row = document.createElement('div');
+          row.className = `layer-row${state.selectedComp === id ? ' selected' : ''}`;
+          row.draggable = true;
+          row.dataset.id = id;
+          const tagHtml = isFront && displayList.length > 1
+            ? '<span class="layer-tag front">Front</span>'
+            : (isBack && displayList.length > 1 ? '<span class="layer-tag">Back</span>' : '');
+          row.innerHTML = `
+            <div class="layer-left">
+              <span class="layer-grip">⋮⋮</span>
+              <span>${c.name}</span>
+              ${tagHtml}
+            </div>
+            <div class="layer-acts">
+              <button class="layer-btn" data-act="up" title="Bring Forward (In Front)">↑</button>
+              <button class="layer-btn" data-act="down" title="Send Backward (Behind)">↓</button>
+              <button class="layer-btn del" data-act="del" title="Remove">×</button>
+            </div>
+          `;
+          row.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (btn) {
+              e.stopPropagation();
+              const act = btn.dataset.act;
+              if (act === 'up') moveLayer(id, +1);
+              else if (act === 'down') moveLayer(id, -1);
+              else if (act === 'del') { setCompActive(id, false); refreshAllUI(); }
               return;
             }
-            state.selectedComp = c.id;
+            state.selectedComp = id;
             refreshAllUI();
           });
-          wrap.appendChild(chip);
+          row.addEventListener('dragstart', (e) => {
+            draggedLayerId = id;
+            e.dataTransfer.effectAllowed = 'move';
+            row.style.opacity = '0.5';
+          });
+          row.addEventListener('dragend', () => {
+            draggedLayerId = null;
+            row.style.opacity = '';
+            wrap.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
+          });
+          row.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (draggedLayerId && draggedLayerId !== id) row.classList.add('drag-over');
+          });
+          row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+          row.addEventListener('drop', (e) => {
+            e.preventDefault();
+            row.classList.remove('drag-over');
+            if (!draggedLayerId || draggedLayerId === id) return;
+            // Reorder in displayList (top=front), then reverse back to state.layerOrder (back-to-front)
+            const list = [...state.layerOrder].reverse();
+            const from = list.indexOf(draggedLayerId);
+            const to = list.indexOf(id);
+            if (from === -1 || to === -1) return;
+            list.splice(from, 1);
+            list.splice(to, 0, draggedLayerId);
+            state.layerOrder = list.reverse();
+            refreshAllUI();
+          });
+          wrap.appendChild(row);
         });
       }
 
@@ -1085,7 +1350,7 @@
           btnClrImg.className = 'sm danger';
           btnClrImg.textContent = 'Remove';
           btnClrImg.onclick = () => {
-            state.imageName = ''; state.imageDataUrl = ''; state.imageEl = null; state.imageEnabled = false;
+            state.imageName = ''; state.imageDataUrl = ''; state.imageEl = null; setCompActive('custom_image', false);
             refreshAllUI();
           };
           actRow.append(btnOpt, btnDlImg, btnClrImg);
@@ -1120,6 +1385,27 @@
             chkGrid.appendChild(l);
           });
           body.appendChild(chkGrid);
+        } else if (comp.id === 'custom_text') {
+          const tf = document.createElement('div');
+          tf.className = 'field';
+          tf.innerHTML = `<label>Text Content (use | to cycle phrases)</label><input type="text" id="iTextVal" placeholder="ARCH RADIO|LIVE|NIGHT DRIVE">`;
+          const inp = tf.querySelector('#iTextVal');
+          inp.value = state.text;
+          inp.oninput = (e) => { state.text = e.target.value; if (state.text.trim() && !state.textEnabled) setCompActive('custom_text', true); rebuildPresetAndCode(); };
+          body.appendChild(tf);
+
+          const g2 = document.createElement('div');
+          g2.className = 'grid-2';
+          g2.innerHTML = `
+            <div class="field"><label>Animation (sTextAnim)</label><select id="iTAnim">${TEXT_ANIMS.map((a) => `<option value="${a}" ${state.textAnim === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
+            <div class="field"><label>Style (sTextStyle)</label><select id="iTStyle">${TEXT_STYLES.map((s) => `<option value="${s}" ${state.textStyle === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+          `;
+          body.appendChild(g2);
+          g2.querySelector('#iTAnim').onchange = (e) => { state.textAnim = e.target.value; rebuildPresetAndCode(); };
+          g2.querySelector('#iTStyle').onchange = (e) => { state.textStyle = e.target.value; rebuildPresetAndCode(); };
+
+          body.appendChild(makeSlider('Text Size (fTextSize)', state.textSize, 0.4, 2.5, 0.05, (v) => v.toFixed(2), (v) => { state.textSize = v; }));
+          body.appendChild(makeSlider('Vertical Position (fTextY)', state.textY, 0.12, 0.88, 0.02, (v) => v.toFixed(2), (v) => { state.textY = v; }));
         } else if (comp.kind === 'particle') {
           body.appendChild(makeSlider('Count (nParticleCount)', state.pcount, 4, 80, 1, (v) => Math.round(v), (v) => { state.pcount = Math.round(v); }));
           body.appendChild(makeSlider('Speed (fParticleSpeed)', state.pspeed, 0.2, 2.5, 0.05, (v) => v.toFixed(2), (v) => { state.pspeed = v; }));
@@ -1149,8 +1435,13 @@
             row.appendChild(l);
           });
           body.appendChild(row);
-        } else if (comp.id === 'bRunway' || comp.id === 'bMatrix') {
-          body.appendChild(makeSlider('Scroll Speed (fParticleSpeed)', state.pspeed, 0.2, 2.5, 0.05, (v) => v.toFixed(2), (v) => { state.pspeed = v; }));
+        } else if (comp.id === 'bMandala') {
+          body.appendChild(makeSlider('Mandala Petals / Folds (nMandalaFolds)', state.mandalaFolds, 4, 16, 1, (v) => Math.round(v), (v) => { state.mandalaFolds = Math.round(v); }));
+        } else if (comp.id === 'bOrbitOrbs') {
+          body.appendChild(makeSlider('Orb Count (nOrbCount · 3 = Quas/Wex/Exort)', state.orbCount, 2, 8, 1, (v) => Math.round(v), (v) => { state.orbCount = Math.round(v); }));
+          body.appendChild(makeSlider('Orbit Speed (fParticleSpeed)', state.pspeed, 0.2, 2.5, 0.05, (v) => v.toFixed(2), (v) => { state.pspeed = v; }));
+        } else if (['bRunway', 'bMatrix', 'bTunnelRings', 'bDNAHelix', 'bGoldenSpiral', 'bGalaxy', 'bWormhole', 'bMetaballs', 'bFireworks', 'bFlame', 'bFlowField', 'bPlexus', 'bMagField', 'bAttractor', 'bTesseract', 'bInfinityMirror', 'bCaustics', 'bFog', 'bLiquidDrip', 'bLiquidWave'].includes(comp.id)) {
+          body.appendChild(makeSlider('Motion Speed (fParticleSpeed)', state.pspeed, 0.2, 2.5, 0.05, (v) => v.toFixed(2), (v) => { state.pspeed = v; }));
         } else {
           const tip = document.createElement('div');
           tip.style.cssText = 'font-size:11.5px;color:#7dd3fc;background:rgba(56,189,248,0.08);padding:8px 10px;border-radius:8px;border:1px solid rgba(56,189,248,0.2);';
@@ -1167,7 +1458,7 @@
             state.imageName = file.name;
             state.imageDataUrl = reader.result;
             state.imageEl = img;
-            state.imageEnabled = true;
+            setCompActive('custom_image', true);
             refreshAllUI();
             statusText.textContent = `Loaded artwork: ${file.name} (${img.naturalWidth}×${img.naturalHeight})`;
           };
@@ -1239,12 +1530,17 @@
         document.getElementById('inpPresetName').value = state.name;
         selPalette.value = state.palette;
         selFeedback.value = state.feedback;
+        selSymmetry.value = state.symmetry || 'none';
         document.getElementById('colBg').value = state.bgColor;
         document.getElementById('txtBg').value = state.bgColor;
         document.getElementById('colWave').value = state.waveHex;
         document.getElementById('txtWave').value = state.waveHex;
         document.getElementById('chkCycleTint').checked = state.cycleTint;
         document.getElementById('chkStationCover').checked = state.stationCover;
+        document.getElementById('chkBloom').checked = state.bloom;
+        document.getElementById('chkChromatic').checked = state.chromatic;
+        document.getElementById('chkPixelate').checked = state.pixelate;
+        document.getElementById('chkSolarize').checked = state.solarize;
         document.getElementById('rngZoom').value = state.zoom;
         document.getElementById('valZoom').textContent = state.zoom.toFixed(3);
         document.getElementById('rngRot').value = state.rot;
@@ -1267,9 +1563,28 @@
         state.name = tpl.name;
         state.palette = tpl.palette;
         state.feedback = tpl.feedback;
+        state.symmetry = tpl.symmetry || 'none';
+        state.bloom = !!tpl.bloom;
+        state.chromatic = !!tpl.chromatic;
+        state.pixelate = !!tpl.pixelate;
+        state.solarize = !!tpl.solarize;
+        if (tpl.orbCount) state.orbCount = tpl.orbCount;
         state.bgColor = tpl.bg;
         state.layers = new Set(tpl.layers || []);
         state.particles = new Set(tpl.particles || []);
+        state.textEnabled = !!tpl.textEnabled;
+        if (tpl.text) state.text = tpl.text;
+        if (tpl.textAnim) state.textAnim = tpl.textAnim;
+        if (tpl.textStyle) state.textStyle = tpl.textStyle;
+        if (tpl.textSize) state.textSize = tpl.textSize;
+        if (tpl.textY) state.textY = tpl.textY;
+        state.layerOrder = [
+          ...(tpl.layers || []).filter((k) => k !== 'bScanlines'),
+          ...(tpl.particles || []).map((k) => `p:${k}`),
+          ...(state.imageEnabled ? ['custom_image'] : []),
+          ...(state.textEnabled ? ['custom_text'] : []),
+          ...((tpl.layers || []).includes('bScanlines') ? ['bScanlines'] : [])
+        ];
         state.pcount = tpl.pcount || 28;
         state.pspeed = tpl.pspeed || 1.0;
         if (tpl.imageAnim) state.imageAnim = tpl.imageAnim;
@@ -1288,13 +1603,14 @@
       document.getElementById('inpPresetName').addEventListener('input', (e) => { state.name = e.target.value; rebuildPresetAndCode(); });
       document.getElementById('btnApplyTemplate').addEventListener('click', () => applyTemplate(selTemplate.value));
       document.getElementById('btnClearAll').addEventListener('click', () => {
-        state.layers.clear(); state.particles.clear(); state.imageEnabled = false;
+        state.layers.clear(); state.particles.clear(); state.imageEnabled = false; state.textEnabled = false; state.layerOrder = [];
         clearSurfaceBuffers(); refreshAllUI();
         statusText.textContent = 'Cleared all components.';
       });
 
       selPalette.addEventListener('change', (e) => { state.palette = e.target.value; rebuildPresetAndCode(); });
       selFeedback.addEventListener('change', (e) => { state.feedback = e.target.value; clearSurfaceBuffers(); rebuildPresetAndCode(); });
+      selSymmetry.addEventListener('change', (e) => { state.symmetry = e.target.value; clearSurfaceBuffers(); rebuildPresetAndCode(); });
       document.getElementById('colBg').addEventListener('input', (e) => { state.bgColor = e.target.value; document.getElementById('txtBg').value = e.target.value; rebuildPresetAndCode(); });
       document.getElementById('txtBg').addEventListener('input', (e) => {
         if (/^#[0-9a-f]{6}$/i.test(e.target.value)) { state.bgColor = e.target.value; document.getElementById('colBg').value = e.target.value; rebuildPresetAndCode(); }
@@ -1305,6 +1621,10 @@
       });
       document.getElementById('chkCycleTint').addEventListener('change', (e) => { state.cycleTint = e.target.checked; rebuildPresetAndCode(); });
       document.getElementById('chkStationCover').addEventListener('change', (e) => { state.stationCover = e.target.checked; rebuildPresetAndCode(); });
+      document.getElementById('chkBloom').addEventListener('change', (e) => { state.bloom = e.target.checked; rebuildPresetAndCode(); });
+      document.getElementById('chkChromatic').addEventListener('change', (e) => { state.chromatic = e.target.checked; rebuildPresetAndCode(); });
+      document.getElementById('chkPixelate').addEventListener('change', (e) => { state.pixelate = e.target.checked; rebuildPresetAndCode(); });
+      document.getElementById('chkSolarize').addEventListener('change', (e) => { state.solarize = e.target.checked; rebuildPresetAndCode(); });
 
       document.getElementById('rngZoom').addEventListener('input', (e) => { state.zoom = parseFloat(e.target.value); document.getElementById('valZoom').textContent = state.zoom.toFixed(3); rebuildPresetAndCode(); });
       document.getElementById('rngRot').addEventListener('input', (e) => { state.rot = parseFloat(e.target.value); document.getElementById('valRot').textContent = state.rot.toFixed(3); rebuildPresetAndCode(); });
@@ -1326,18 +1646,37 @@
           state.name = f.name.replace(/\.milk$/i, '');
           state.palette = PALETTES.includes(p.palette) ? p.palette : 'custom';
           state.feedback = FEEDBACK_MODES.includes(p.feedbackMode) ? p.feedbackMode : 'radial';
+          state.symmetry = SYMMETRY_MODES.some((s) => s.v === p.symmetry) ? p.symmetry : 'none';
+          state.bloom = !!p.bloom;
+          state.chromatic = !!p.chromatic;
+          state.pixelate = !!p.pixelate;
+          state.solarize = !!p.solarize;
+          state.mandalaFolds = p.mandalaFolds || 8;
+          state.orbCount = p.orbCount || 3;
           if (/^#[0-9a-f]{6}$/i.test(p.bgColor)) state.bgColor = p.bgColor;
           state.cycleTint = !!p.cycleTint;
           state.zoom = p.zoom; state.rot = p.rot; state.decay = p.decay;
           state.layers.clear();
           const mapLayer = {
-            nebula: 'bNebula', horizon: 'bHorizon', starfield: 'bStarfield', runway: 'bRunway',
+            nebula: 'bNebula', plasma: 'bPlasma', horizon: 'bHorizon', starfield: 'bStarfield', runway: 'bRunway',
             retroSun: 'bRetroSun', retroMountains: 'bRetroMountains', matrix: 'bMatrix', scanlines: 'bScanlines',
             retroWave: 'bRetroWave', retroBars: 'bRetroBars', ringEq: 'bRingEq', imageAurora: 'bImageAurora',
             includeMilkWaves: 'bIncludeMilkWaves', halo: 'bHalo', imageRays: 'bImageRays', lasers: 'bLasers',
-            wingSilk: 'bWingSilk', lightning: 'bLightning', footRipple: 'bFootRipple'
+            wingSilk: 'bWingSilk', lightning: 'bLightning', footRipple: 'bFootRipple',
+            mandala: 'bMandala', butterfly: 'bButterfly', spirograph: 'bSpirograph', tunnelRings: 'bTunnelRings',
+            sacredGeo: 'bSacredGeo', shockwave: 'bShockwave', orbitOrbs: 'bOrbitOrbs', dnaHelix: 'bDNAHelix', blackHole: 'bBlackHole',
+            goldenSpiral: 'bGoldenSpiral', galaxy: 'bGalaxy', wormhole: 'bWormhole', fractal: 'bFractal', metaballs: 'bMetaballs', fireworks: 'bFireworks', flame: 'bFlame',
+            flowField: 'bFlowField', plexus: 'bPlexus', magField: 'bMagField', attractor: 'bAttractor', tesseract: 'bTesseract', infinityMirror: 'bInfinityMirror', caustics: 'bCaustics', tesla: 'bTesla', magicCircle: 'bMagicCircle', fog: 'bFog', liquidDrip: 'bLiquidDrip', liquidWave: 'bLiquidWave'
           };
           Object.entries(mapLayer).forEach(([prop, key]) => { if (p[prop]) state.layers.add(key); });
+          state.textEnabled = !!p.text;
+          if (p.text) {
+            state.text = p.text;
+            state.textSize = p.textSize || 1.0;
+            state.textY = p.textY ?? 0.34;
+            state.textAnim = TEXT_ANIMS.includes(p.textAnim) ? p.textAnim : 'float';
+            state.textStyle = TEXT_STYLES.includes(p.textStyle) ? p.textStyle : 'neon';
+          }
           state.particles = new Set(p.particles || []);
           if (p.sparkCount > 0) state.particles.add('sparks');
           if (p.particleCount > 0) state.pcount = p.particleCount;
@@ -1351,6 +1690,13 @@
             state.imageBeat = p.imageBeat; state.mirrorFloor = p.mirrorFloor;
             if (p.beatStrength !== null) state.beatStrength = p.beatStrength;
           }
+          state.layerOrder = (p.layerOrder || []).map((id) => {
+            if (id === 'image') return 'custom_image';
+            if (id === 'text') return 'custom_text';
+            if (['sparks', 'embers', 'feathers', 'petals', 'snow', 'rain', 'fireflies', 'shards', 'bubbles', 'butterflies', 'notes', 'comet'].includes(id)) return `p:${id}`;
+            return id;
+          });
+          syncLayerOrderWithActives();
           milkOutput.value = txt;
           activeParsedPreset = p;
           syncGlobalInputsFromState();

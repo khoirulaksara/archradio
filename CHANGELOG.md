@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to **Arch Radio** are documented here.
+
+## v26.12.51 (2026-12-27)
+- **Z-Order Layer Compositing (`sLayerOrder=`)**: Rearrange `.milk` visual components back-to-front so effects (particles, waves, fog, lightning, orbs) can render in front of custom `sImage=` artwork.
+- **Mandala, Symmetry & Geometry Suite**: Added live `sSymmetry=` transforms (`mirrorX` Butterfly, `mirrorY`, `quad`, `kaleido6`, `kaleido8`) plus `bMandala`, `bButterfly`, `bSpirograph`, `bSacredGeo`, `bGoldenSpiral`, `bTesseract`, `bInfinityMirror`, and `bMagicCircle`.
+- **Cosmic, Generative & Physics Effects**: Added `bBlackHole`, `bWormhole`, `bGalaxy`, `bTunnelRings`, `bDNAHelix`, `bOrbitOrbs` (with rising elemental flame tails), `bFlame`, `bShockwave`, `bPlasma`, `bMetaballs`, `bFireworks`, `bFractal`, `bFlowField`, `bPlexus`, `bMagField`, `bAttractor` (3D Lorenz), `bCaustics`, `bTesla`, and `bFog`.
+- **Liquid Melt & Custom Animated Text**: Added `sFeedback=melt` (dripping liquid melt), `sFeedback=liquid` (fluid glass displacement), `bLiquidDrip`, `bLiquidWave`, and `sText=` (`float`, `fade`, `pulse`, `marquee`, `glitch`, `typewriter`; `neon`, `retro`, `outline`, `solid`).
+- **New Particles & Post-FX**: Added `butterflies`, `notes`, and `comet` particles, plus `bBloom`, `bChromatic`, `bPixelate`, and `bSolarize`.
+- **Web Add-ons Studio (`docs/addons.html`)**: Browser-based `.milk` visual builder running directly on Arch Radio's live 60 FPS `features.js` engine with drag-and-drop layer ordering, Player/Top Bar/Island preview, PNG dark-sticker optimizer, and starter templates.
+
+## v26.12.50 (2026-12-27)
+- **Modular `.milk` Addon Engine**: Added composable palettes (`celestial`, `cyber`, `synthwave`, `vaporwave`, `crt`, `amber`, `fire`, `sakura`, `emerald`, `ocean`, `violet`, `rainbow`), feedback modes (`radial`, `mist`, `swirl`, `tunnel`, `none`), retro CRT/synthwave layers (`bRetroSun`, `bRetroMountains`, `bRetroWave`, `bRetroBars`, `bMatrix`, `bScanlines`), stage ornaments, 9 particle systems, 7 image animations, `bMirrorFloor`, and `bIncludeMilkWaves`.
+- **Docs & Landing Page**: Updated `README.md` and `docs/index.html` with animated WebP preview and native screenshots.
+
+## v26.12.49 (2026-12-26)
+- **Unified 2D Visualizer Engine & `Warp` Mode**: Consolidated Single Player, Top Bar, and Dynamic Island MilkDrop rendering into one shared engine; added 3D starfield `Warp` visualizer; added right-click visualizer selector on all surfaces and standby idle rendering.
+- **Profile Avatar & Themed App Menu**: Added Settings profile picture picker (replaces menu icon & single-player cover) and unified Liquid Glass menu across Normal, Top Bar, and Dynamic Island.
+- **Audio & Controls**: Moved speaker volume post-fader for volume-independent FFT with calm low-volume curve, added **Auto-Play on Launch**, disabled accidental browser reload (`Ctrl+R`/`F5`), added Top Bar double-click to return to Normal, and fixed Dynamic Island auto-collapse while popups are open.
+- **Windows Taskbar Thumbnail Controls**: Added native Win32 `ITaskbarList3` `Previous`, `Play/Pause`, and `Next` buttons on taskbar hover preview.
+- **OS Engine Specs**: Added platform-accurate runtime details in About (`WebView2` / `Win32 AppBar · SMTC` vs `WKWebView` / `Cocoa Vibrancy · Now Playing`).
+
+## v26.12.48 (2026-12-26)
+- **Custom `.milk` Artwork (`sImage=`)**: Added pure-Rust base64 companion image loader for `.milk` presets in `Music/Arch Radio/Presets`.
+- **CI/CD**: Upgraded GitHub Actions release workflow to Node 24-native action versions and ignored non-app doc/preset paths.
+
+## v26.12.47 (2026-12-26)
+- **Top Bar Mode (`SHAppBarMessage`)**: Added full-width `36px` docked Top Bar with dropdown station picker and embedded MilkDrop visualizer.
+- **Window & Menu Polish**: Added dedicated About page (with update badge & `Codename: Archangel`), configurable Minimize Mode (`Compact`, `Dynamic Island`, `Top Bar`), single appbar menu icon, and bundled starter `.milk` preset (`Archangel - Wings of Light.milk`).

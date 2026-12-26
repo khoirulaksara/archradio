@@ -49,3 +49,10 @@ Arch-Radio-Portable.exe
 *.msi
 *.exe
 *.bak
+
+# Local / Independent Visualizer Addons & Raw Media
+presets/*
+!presets/Archangel - Wings of Light.milk
+assets/*.mp4
+/angel.png
+/anggg.png

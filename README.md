@@ -12,7 +12,7 @@ Desktop radio player for Indonesian stations on **Windows** and **macOS**, built
 - **Radio Map & Random** — Browse cities on the Indonesia map or jump to a random online station.
 - **Stream Recorder** — Save live HTTP or HLS streams to `Music/Arch Radio`.
 - **Ambient Mixer** — Optional Rain, Vinyl, or Warm noise layer with mix slider.
-- **Audio & Visuals** — Auto-play last station on launch, volume normalizer, output device picker, Dark / Light / OLED themes, custom Profile Avatar (replaces menu icon & single-player cover), and unified 2D visualizers (`Bars`, `Vortex`, `Kaleido`, `Ribbon`, `Warp`, `Auto`) with right-click selector and a modular `.milk` preset engine (custom `sImage=` artwork, palettes, stage/retro CRT/synthwave layers, and particles) from `Music/Arch Radio/Presets`.
+- **Audio & Visuals** — Auto-play last station on launch, volume normalizer, output device picker, Dark / Light / OLED themes, custom Profile Avatar (replaces menu icon & single-player cover), and unified 2D visualizers (`Bars`, `Vortex`, `Kaleido`, `Ribbon`, `Warp`, `Auto`) with right-click selector, custom `.milk` presets (`Music/Arch Radio/Presets`) featuring 48+ modular layers (Mandala, Butterfly, Golden Ratio, Black Hole, Retro CRT/Synthwave, Liquid Melt, Custom Text, `sImage=` artwork, and drag-and-drop `sLayerOrder=`), plus the browser-based **Add-ons Studio**.
 - **Timers & Controls** — Sleep timer, daily radio alarm, scroll-wheel volume, OS media controls (SMTC / Now Playing), and global hotkeys:
   - `Ctrl+Alt+P` / `⌘+⌥+P` — Play / Pause
   - `Ctrl+Alt+←` / `⌘+⌥+←` — Previous
@@ -67,4 +67,4 @@ npm run tauri build
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE) and [CHANGELOG.md](CHANGELOG.md).

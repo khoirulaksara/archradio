@@ -742,6 +742,7 @@ function parseMilkPreset(content) {
     palette: (raw.sPalette || '').toLowerCase().trim(),
     bgColor: (raw.sBgColor || '').trim(),
     feedbackMode: (raw.sFeedback || '').toLowerCase().trim(),
+    symmetry: (raw.sSymmetry || 'none').toLowerCase().trim(),
     nebula: parseInt(raw.bNebula ?? '0', 10) === 1,
     starfield: parseInt(raw.bStarfield ?? '0', 10) === 1,
     horizon: parseInt(raw.bHorizon ?? '0', 10) === 1,
@@ -760,8 +761,49 @@ function parseMilkPreset(content) {
     retroWave: parseInt(raw.bRetroWave ?? '0', 10) === 1,
     retroBars: parseInt(raw.bRetroBars ?? '0', 10) === 1,
     matrix: parseInt(raw.bMatrix ?? '0', 10) === 1,
+    mandala: parseInt(raw.bMandala ?? '0', 10) === 1,
+    mandalaFolds: Math.max(4, Math.min(16, parseInt(raw.nMandalaFolds || '8', 10) || 8)),
+    butterfly: parseInt(raw.bButterfly ?? '0', 10) === 1,
+    spirograph: parseInt(raw.bSpirograph ?? '0', 10) === 1,
+    tunnelRings: parseInt(raw.bTunnelRings ?? '0', 10) === 1,
+    plasma: parseInt(raw.bPlasma ?? '0', 10) === 1,
+    sacredGeo: parseInt(raw.bSacredGeo ?? '0', 10) === 1,
+    shockwave: parseInt(raw.bShockwave ?? '0', 10) === 1,
+    orbitOrbs: parseInt(raw.bOrbitOrbs ?? '0', 10) === 1,
+    orbCount: Math.max(2, Math.min(8, parseInt(raw.nOrbCount || '3', 10) || 3)),
+    dnaHelix: parseInt(raw.bDNAHelix ?? '0', 10) === 1,
+    blackHole: parseInt(raw.bBlackHole ?? '0', 10) === 1,
+    goldenSpiral: parseInt(raw.bGoldenSpiral ?? '0', 10) === 1,
+    galaxy: parseInt(raw.bGalaxy ?? '0', 10) === 1,
+    wormhole: parseInt(raw.bWormhole ?? '0', 10) === 1,
+    fractal: parseInt(raw.bFractal ?? '0', 10) === 1,
+    metaballs: parseInt(raw.bMetaballs ?? '0', 10) === 1,
+    fireworks: parseInt(raw.bFireworks ?? '0', 10) === 1,
+    flame: parseInt(raw.bFlame ?? '0', 10) === 1,
+    flowField: parseInt(raw.bFlowField ?? '0', 10) === 1,
+    plexus: parseInt(raw.bPlexus ?? '0', 10) === 1,
+    magField: parseInt(raw.bMagField ?? '0', 10) === 1,
+    attractor: parseInt(raw.bAttractor ?? '0', 10) === 1,
+    tesseract: parseInt(raw.bTesseract ?? '0', 10) === 1,
+    infinityMirror: parseInt(raw.bInfinityMirror ?? '0', 10) === 1,
+    caustics: parseInt(raw.bCaustics ?? '0', 10) === 1,
+    tesla: parseInt(raw.bTesla ?? '0', 10) === 1,
+    magicCircle: parseInt(raw.bMagicCircle ?? '0', 10) === 1,
+    fog: parseInt(raw.bFog ?? '0', 10) === 1,
+    liquidDrip: parseInt(raw.bLiquidDrip ?? '0', 10) === 1,
+    liquidWave: parseInt(raw.bLiquidWave ?? '0', 10) === 1,
+    text: (raw.sText || '').trim(),
+    textSize: clampNum(raw.fTextSize, 0.4, 2.6, 1.0),
+    textY: clampNum(raw.fTextY, 0.1, 0.9, 0.34),
+    textAnim: (raw.sTextAnim || 'float').toLowerCase().trim(),
+    textStyle: (raw.sTextStyle || 'neon').toLowerCase().trim(),
     scanlines: parseInt(raw.bScanlines ?? '0', 10) === 1,
+    chromatic: parseInt(raw.bChromatic ?? '0', 10) === 1,
+    bloom: parseInt(raw.bBloom ?? '0', 10) === 1,
+    pixelate: parseInt(raw.bPixelate ?? '0', 10) === 1,
+    solarize: parseInt(raw.bSolarize ?? '0', 10) === 1,
     includeMilkWaves: parseInt(raw.bIncludeMilkWaves ?? '0', 10) === 1,
+    layerOrder: (raw.sLayerOrder || '').split(',').map((s) => s.trim()).filter(Boolean),
     particles: (raw.sParticles || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
     particleCount: Math.max(0, Math.min(80, parseInt(raw.nParticleCount || '0', 10) || 0)),
     particleSpeed: clampNum(raw.fParticleSpeed, 0.2, 3.0, 1.0),
@@ -775,7 +817,7 @@ function parseMilkPreset(content) {
     animRot: eqText.includes('rot='),
     animZoom: eqText.includes('zoom='),
     hasCustomScene: !!(
-      raw.sImageScene || raw.sParticles || raw.sPalette || raw.sFeedback ||
+      raw.sImageScene || raw.sParticles || raw.sPalette || raw.sFeedback || raw.sLayerOrder || raw.sSymmetry ||
       parseInt(raw.bNebula || '0', 10) === 1 || parseInt(raw.bStarfield || '0', 10) === 1 ||
       parseInt(raw.bHorizon || '0', 10) === 1 || parseInt(raw.bRunway || '0', 10) === 1 ||
       parseInt(raw.bHalo || '0', 10) === 1 || parseInt(raw.bImageRays || '0', 10) === 1 ||
@@ -785,7 +827,24 @@ function parseMilkPreset(content) {
       parseInt(raw.bMirrorFloor || '0', 10) === 1 || parseInt(raw.bRetroSun || '0', 10) === 1 ||
       parseInt(raw.bRetroMountains || '0', 10) === 1 || parseInt(raw.bRetroWave || '0', 10) === 1 ||
       parseInt(raw.bRetroBars || '0', 10) === 1 || parseInt(raw.bMatrix || '0', 10) === 1 ||
-      parseInt(raw.bScanlines || '0', 10) === 1
+      parseInt(raw.bMandala || '0', 10) === 1 || parseInt(raw.bButterfly || '0', 10) === 1 ||
+      parseInt(raw.bSpirograph || '0', 10) === 1 || parseInt(raw.bTunnelRings || '0', 10) === 1 ||
+      parseInt(raw.bPlasma || '0', 10) === 1 || parseInt(raw.bSacredGeo || '0', 10) === 1 ||
+      parseInt(raw.bShockwave || '0', 10) === 1 || parseInt(raw.bOrbitOrbs || '0', 10) === 1 ||
+      parseInt(raw.bDNAHelix || '0', 10) === 1 || parseInt(raw.bBlackHole || '0', 10) === 1 ||
+      parseInt(raw.bGoldenSpiral || '0', 10) === 1 || parseInt(raw.bGalaxy || '0', 10) === 1 ||
+      parseInt(raw.bWormhole || '0', 10) === 1 || parseInt(raw.bFractal || '0', 10) === 1 ||
+      parseInt(raw.bMetaballs || '0', 10) === 1 || parseInt(raw.bFireworks || '0', 10) === 1 ||
+      parseInt(raw.bFlame || '0', 10) === 1 || parseInt(raw.bFlowField || '0', 10) === 1 ||
+      parseInt(raw.bPlexus || '0', 10) === 1 || parseInt(raw.bMagField || '0', 10) === 1 ||
+      parseInt(raw.bAttractor || '0', 10) === 1 || parseInt(raw.bTesseract || '0', 10) === 1 ||
+      parseInt(raw.bInfinityMirror || '0', 10) === 1 || parseInt(raw.bCaustics || '0', 10) === 1 ||
+      parseInt(raw.bTesla || '0', 10) === 1 || parseInt(raw.bMagicCircle || '0', 10) === 1 ||
+      parseInt(raw.bFog || '0', 10) === 1 || parseInt(raw.bLiquidDrip || '0', 10) === 1 ||
+      parseInt(raw.bLiquidWave || '0', 10) === 1 || !!raw.sText ||
+      parseInt(raw.bScanlines || '0', 10) === 1 || parseInt(raw.bChromatic || '0', 10) === 1 ||
+      parseInt(raw.bBloom || '0', 10) === 1 || parseInt(raw.bPixelate || '0', 10) === 1 ||
+      parseInt(raw.bSolarize || '0', 10) === 1
     )
   };
 }
@@ -1328,6 +1387,20 @@ let milkBubbles = [];
 let milkBolts = [];
 let milkRetroPeaks = [];
 let milkMatrixCols = [];
+let milkShockwaves = [];
+let milkButterflies = [];
+let milkNotes = [];
+let milkComets = [];
+let milkFireworks = [];
+let milkFlameWisps = [];
+let milkFlowAgents = [];
+let milkPlexusNodes = [];
+let milkLorenzTrail = [];
+let milkLorenzPos = { x: 0.1, y: 0, z: 0 };
+let milkFogPuffs = [];
+let milkDrips = [];
+let milkFxCanvas = null;
+let milkFxCtx = null;
 
 function hslToRgbTuple(h, s, l) {
   h = ((h % 360) + 360) % 360;
@@ -1538,18 +1611,59 @@ function spawnMilkBubble(randomPos = false) {
   };
 }
 
-function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW, drawH, unit, p, pal, freqData, timeData, bass, mid, treble, t, kick, corsSilent) {
+function spawnMilkButterfly(randomPos = false) {
+  const fromLeft = Math.random() < 0.5;
+  return {
+    x: randomPos ? Math.random() : (fromLeft ? -0.08 : 1.08),
+    y: 0.15 + Math.random() * 0.70,
+    vx: (fromLeft ? 1 : -1) * (0.0022 + Math.random() * 0.0028),
+    vy: (Math.random() - 0.5) * 0.0015,
+    flapPhase: Math.random() * Math.PI * 2,
+    flapSpeed: 0.18 + Math.random() * 0.14,
+    size: 5.5 + Math.random() * 5.0,
+    hueOff: Math.floor(Math.random() * 120) - 60
+  };
+}
+
+function spawnMilkNote(randomPos = false) {
+  const glyphs = ['♪', '♫', '♬', '♩'];
+  return {
+    x: 0.08 + Math.random() * 0.84,
+    y: randomPos ? Math.random() : (1.04 + Math.random() * 0.12),
+    vy: 0.0016 + Math.random() * 0.0024,
+    phase: Math.random() * Math.PI * 2,
+    size: 9 + Math.random() * 6,
+    glyph: glyphs[Math.floor(Math.random() * glyphs.length)],
+    hueOff: (Math.random() - 0.5) * 100
+  };
+}
+
+function spawnMilkComet() {
+  const angle = (Math.random() * 0.5 + 0.18) * Math.PI;
+  return {
+    x: Math.random() * 1.15,
+    y: -0.08 - Math.random() * 0.25,
+    vx: -Math.cos(angle) * (0.012 + Math.random() * 0.014),
+    vy: Math.sin(angle) * (0.010 + Math.random() * 0.014),
+    len: 26 + Math.random() * 34,
+    hueOff: (Math.random() - 0.5) * 90,
+    life: 1.0
+  };
+}
+
+function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW, drawH, unit, p, pal, freqData, timeData, bass, mid, treble, t, kick, corsSilent, onlyKey = null) {
   const goldHue = pal.primaryHue;
   const moodHue = pal.secondaryHue;
   const haloCenterY = imgY - drawH * 0.08;
+  const match = (k) => !onlyKey || onlyKey === k;
 
   // 1. Nebula clouds
-  if (p.nebula) {
+  if (p.nebula && match('bNebula')) {
     drawWarpNebula(bufCtx, bw, bh, cx, cy, bass, kick, moodHue, t * 0.8);
   }
 
   // 2. Horizon + Celestial Backlight Glow
-  if (p.horizon) {
+  if (p.horizon && match('bHorizon')) {
     bufCtx.save();
     bufCtx.globalCompositeOperation = 'screen';
     const skyG = bufCtx.createRadialGradient(cx, haloCenterY, 6, cx, haloCenterY, bw * 0.72);
@@ -1569,13 +1683,13 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 3. 3D Starfield Warp Tunnel
-  if (p.starfield) {
+  if (p.starfield && match('bStarfield')) {
     drawWarpStarfield(bufCtx, bw, bh, cx, cy, bass, treble, kick, 0.85, true, moodHue);
   }
 
   // 3b. Retro 80s Outrun Sliced Sunset Sun
   const retroHorizonY = p.retroSun || p.retroMountains ? Math.min(footY, bh * 0.62) : footY;
-  if (p.retroSun) {
+  if (p.retroSun && match('bRetroSun')) {
     const sunR = unit * (0.24 + bass * 0.025 + kick * 0.02);
     const sunY = retroHorizonY - sunR * 0.36;
     bufCtx.save();
@@ -1627,7 +1741,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 3c. Retro Synthwave Wireframe / Neon-Edged Mountains along Horizon
-  if (p.retroMountains) {
+  if (p.retroMountains && match('bRetroMountains')) {
     bufCtx.save();
     const bgMt = /^#[0-9a-f]{3,8}$/i.test(p.bgColor) ? p.bgColor : '#060414';
     const layers = [
@@ -1662,7 +1776,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 3d. Classic Digital Matrix Falling Rain Columns
-  if (p.matrix) {
+  if (p.matrix && match('bMatrix')) {
     const colW = Math.max(8, Math.round(bw / 26));
     const colCount = Math.ceil(bw / colW);
     if (milkMatrixCols.length !== colCount) {
@@ -1699,7 +1813,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 4. Perspective Starlight / Cyber Runway Floor
-  if (p.runway) {
+  if (p.runway && match('bRunway')) {
     bufCtx.save();
     bufCtx.globalCompositeOperation = 'screen';
     const runwayY = (p.retroSun || p.retroMountains) ? retroHorizonY : footY;
@@ -1759,7 +1873,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 5. Volumetric Heavenly / Stage Light Rays
-  if (p.imageRays) {
+  if (p.imageRays && match('bImageRays')) {
     const rayCount = 9;
     const maxLen = Math.hypot(bw, bh) * 0.78;
     bufCtx.save();
@@ -1790,7 +1904,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 6. Sweeping Concert / Club Diagonal Laser Beams
-  if (p.lasers) {
+  if (p.lasers && match('bLasers')) {
     bufCtx.save();
     bufCtx.globalCompositeOperation = 'screen';
     bufCtx.lineCap = 'round';
@@ -1817,7 +1931,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 7. Grand Sacred Broken Eclipse Halo & Celestial Compass
-  if (p.halo) {
+  if (p.halo && match('bHalo')) {
     bufCtx.save();
     bufCtx.globalCompositeOperation = 'screen';
     bufCtx.translate(imgX, haloCenterY);
@@ -1873,7 +1987,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 8. Radial Spectrum Ring EQ orbiting outside subject
-  if (p.ringEq) {
+  if (p.ringEq && match('bRingEq')) {
     const bars = 40;
     const baseR = unit * 0.31;
     bufCtx.save();
@@ -1900,7 +2014,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 9. Flowing Audio-Reactive Aurora Ribbons
-  if (p.imageAurora) {
+  if (p.imageAurora && match('bImageAurora')) {
     const pts = 52;
     bufCtx.save();
     bufCtx.globalCompositeOperation = 'screen';
@@ -1932,7 +2046,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 10. Dual Calligraphic Silk Ribbons unwinding off left & right sides/wingtips
-  if (p.wingSilk) {
+  if (p.wingSilk && match('bWingSilk')) {
     const wingSpanX = Math.max(unit * 0.22, drawW * 0.44);
     const wingBaseY = imgY - drawH * 0.04;
     const lTipX = imgX - wingSpanX + Math.sin(t * 1.45) * (unit * 0.055);
@@ -1969,7 +2083,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 11. Occasional Electric Plasma Lightning Bolts on strong beat/treble peaks
-  if (p.lightning) {
+  if (p.lightning && match('bLightning')) {
     if ((kick > 0.48 || treble > 0.42) && milkBolts.length < 2 && Math.random() < 0.22) {
       const side = Math.random() < 0.5 ? -1 : 1;
       const pts = [];
@@ -2006,7 +2120,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 12. Perspective Floor Footstep Ripples
-  if (p.footRipple) {
+  if (p.footRipple && match('bFootRipple')) {
     const stepPhase = t * 1.45;
     const stepHalf = Math.floor(stepPhase / Math.PI);
     const shouldStep = (kick > 0.34 && milkFootRipples.length < 4 && (milkFootRipples.length === 0 || milkFootRipples[milkFootRipples.length - 1].r > 0.16))
@@ -2037,7 +2151,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 13. Classic Retro CRT Oscilloscope / Synthwave Dual Neon Soundwave
-  if (p.retroWave) {
+  if (p.retroWave && match('bRetroWave')) {
     const pts = 72;
     const waveY = p.retroSun || p.retroMountains ? retroHorizonY : cy;
     const amp = bh * (0.20 + bass * 0.14 + kick * 0.12);
@@ -2100,7 +2214,7 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
   }
 
   // 14. Classic Retro Winamp / Hi-Fi Segmented LED Spectrum Bars + Peak Hold
-  if (p.retroBars) {
+  if (p.retroBars && match('bRetroBars')) {
     const bars = 24;
     if (milkRetroPeaks.length !== bars) milkRetroPeaks = new Array(bars).fill(0);
     const padX = bw * 0.06;
@@ -2145,24 +2259,1250 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
     }
     bufCtx.restore();
   }
+
+  // 15. Sacred Rotating Lotus Mandala (bMandala=1, nMandalaFolds=4..16)
+  if (p.mandala && match('bMandala')) {
+    const folds = p.mandalaFolds || 8;
+    const step = (Math.PI * 2) / folds;
+    const baseR = unit * (0.34 + bass * 0.05 + kick * 0.04);
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.translate(cx, cy);
+
+    // Outer lotus petals
+    bufCtx.save();
+    bufCtx.rotate(t * 0.22);
+    for (let i = 0; i < folds; i++) {
+      bufCtx.save();
+      bufCtx.rotate(i * step);
+      const h = (goldHue + (i / folds) * 85) % 360;
+      const rOut = baseR * (0.95 + Math.sin(t * 2.2 + i) * 0.06);
+      bufCtx.beginPath();
+      bufCtx.moveTo(0, 0);
+      bufCtx.bezierCurveTo(rOut * 0.34, -rOut * 0.42, rOut * 0.38, -rOut * 0.85, 0, -rOut);
+      bufCtx.bezierCurveTo(-rOut * 0.38, -rOut * 0.85, -rOut * 0.34, -rOut * 0.42, 0, 0);
+      bufCtx.strokeStyle = `hsla(${h}, 95%, 70%, ${(0.68 + mid * 0.25).toFixed(2)})`;
+      bufCtx.fillStyle = `hsla(${h}, 90%, 58%, ${(0.10 + bass * 0.08).toFixed(2)})`;
+      bufCtx.lineWidth = 1.45;
+      bufCtx.fill();
+      bufCtx.stroke();
+
+      // Ornate diamond jewel tip
+      bufCtx.fillStyle = `hsla(${(h + 45) % 360}, 100%, 84%, 0.85)`;
+      bufCtx.beginPath();
+      bufCtx.arc(0, -rOut * 0.86, 2.1 + treble * 1.4, 0, Math.PI * 2);
+      bufCtx.fill();
+      bufCtx.restore();
+    }
+    bufCtx.restore();
+
+    // Inner counter-rotating sacred star rosette
+    bufCtx.save();
+    bufCtx.rotate(-t * 0.34);
+    const rIn = baseR * 0.54;
+    bufCtx.beginPath();
+    for (let i = 0; i <= folds * 2; i++) {
+      const a = (i / (folds * 2)) * Math.PI * 2;
+      const rad = (i % 2 === 0 ? rIn : rIn * 0.46) * (1 + kick * 0.14);
+      if (i === 0) bufCtx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      else bufCtx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    bufCtx.closePath();
+    bufCtx.strokeStyle = `hsla(${moodHue}, 96%, 76%, 0.82)`;
+    bufCtx.lineWidth = 1.5;
+    bufCtx.stroke();
+
+    // Sacred dotted perimeter ring
+    bufCtx.strokeStyle = `hsla(${goldHue}, 95%, 78%, 0.46)`;
+    bufCtx.lineWidth = 1.1;
+    bufCtx.beginPath();
+    bufCtx.arc(0, 0, baseR * 1.06, 0, Math.PI * 2);
+    bufCtx.stroke();
+    bufCtx.restore();
+    bufCtx.restore();
+  }
+
+  // 16. Luminous Mathematical Butterfly Curve & Harmonic Wings (bButterfly=1)
+  if (p.butterfly && match('bButterfly')) {
+    const scale = unit * (0.105 + bass * 0.016 + kick * 0.014);
+    const flapX = 0.78 + 0.24 * Math.sin(t * 2.8 + bass * 1.2);
+    const pts = 180;
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.translate(cx, cy + unit * 0.02);
+    bufCtx.scale(flapX, 1);
+
+    for (let pass = 0; pass < 2; pass++) {
+      const sMult = pass === 0 ? 1.0 : 0.68;
+      const h = pass === 0 ? goldHue : moodHue;
+      bufCtx.beginPath();
+      for (let i = 0; i <= pts; i++) {
+        const th = (i / pts) * Math.PI * 12;
+        const r = Math.exp(Math.cos(th)) - 2 * Math.cos(4 * th) + Math.pow(Math.sin(th / 12), 5);
+        const mod = 1 + Math.sin(th * 3 + t * 3.2) * (0.04 + mid * 0.07);
+        // Rotate 90 deg so wings spread horizontally left & right
+        const bx = Math.sin(th) * r * scale * sMult * mod;
+        const by = -Math.cos(th) * r * scale * sMult * mod;
+        if (i === 0) bufCtx.moveTo(bx, by);
+        else bufCtx.lineTo(bx, by);
+      }
+      bufCtx.strokeStyle = `hsla(${h}, 96%, 68%, ${(pass === 0 ? 0.85 : 0.65).toFixed(2)})`;
+      bufCtx.lineWidth = pass === 0 ? (1.8 + kick * 1.2) : 1.15;
+      bufCtx.stroke();
+    }
+
+    // Glowing luminous butterfly core & antennae
+    const coreG = bufCtx.createRadialGradient(0, 0, 1, 0, 0, scale * 1.5);
+    coreG.addColorStop(0, 'rgba(255, 255, 255, 0.82)');
+    coreG.addColorStop(0.45, `hsla(${moodHue}, 95%, 65%, 0.35)`);
+    coreG.addColorStop(1, 'rgba(0,0,0,0)');
+    bufCtx.fillStyle = coreG;
+    bufCtx.beginPath();
+    bufCtx.arc(0, 0, scale * 1.5, 0, Math.PI * 2);
+    bufCtx.fill();
+    bufCtx.restore();
+  }
+
+  // 17. Hypnotic Spirograph / Lissajous Silk Lace (bSpirograph=1)
+  if (p.spirograph && match('bSpirograph')) {
+    const R = unit * (0.34 + bass * 0.04);
+    const k = 3 + Math.sin(t * 0.25) * 1.5;
+    const pts = 160;
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.translate(cx, cy);
+    bufCtx.rotate(t * 0.18);
+    for (let layer = 0; layer < 2; layer++) {
+      const h = layer === 0 ? moodHue : goldHue;
+      const ratio = layer === 0 ? k : (k + 2.0);
+      bufCtx.beginPath();
+      for (let i = 0; i <= pts; i++) {
+        const a = (i / pts) * Math.PI * 4;
+        const x = R * (0.64 * Math.cos(a) + 0.36 * Math.cos(ratio * a + t * (1.2 + layer * 0.6)));
+        const y = R * (0.64 * Math.sin(a) - 0.36 * Math.sin(ratio * a + t * (1.2 + layer * 0.6)));
+        if (i === 0) bufCtx.moveTo(x, y);
+        else bufCtx.lineTo(x, y);
+      }
+      bufCtx.strokeStyle = `hsla(${h}, 95%, 68%, ${(0.58 + mid * 0.28).toFixed(2)})`;
+      bufCtx.lineWidth = 1.35 + kick * 0.8;
+      bufCtx.stroke();
+    }
+    bufCtx.restore();
+  }
+
+  // 18. 3D Infinite Portal Tunnel Rings (bTunnelRings=1)
+  if (p.tunnelRings && match('bTunnelRings')) {
+    const ringCount = 10;
+    const scroll = (t * 0.55 * (p.particleSpeed || 1.0)) % 1;
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < ringCount; i++) {
+      const z = (i + scroll) / ringCount;
+      const persp = z * z;
+      const rx = bw * (0.04 + persp * 0.62) * (1 + kick * 0.06);
+      const ry = bh * (0.04 + persp * 0.62) * (1 + kick * 0.06);
+      const tx = cx + Math.sin(t * 0.9 - z * 2.4) * bw * 0.10 * (1 - z);
+      const ty = cy + Math.cos(t * 0.7 - z * 2.1) * bh * 0.08 * (1 - z);
+      const alpha = Math.sin(z * Math.PI) * (0.68 + bass * 0.26);
+      const h = (goldHue + z * 150) % 360;
+      const sides = 6;
+
+      bufCtx.save();
+      bufCtx.translate(tx, ty);
+      bufCtx.rotate(t * 0.35 + z * 1.4);
+      bufCtx.beginPath();
+      for (let s = 0; s <= sides; s++) {
+        const a = (s / sides) * Math.PI * 2;
+        const px = Math.cos(a) * rx;
+        const py = Math.sin(a) * ry;
+        if (s === 0) bufCtx.moveTo(px, py);
+        else bufCtx.lineTo(px, py);
+      }
+      bufCtx.closePath();
+      bufCtx.strokeStyle = `hsla(${h}, 96%, 68%, ${alpha.toFixed(2)})`;
+      bufCtx.lineWidth = 1.0 + persp * 2.2;
+      bufCtx.stroke();
+      bufCtx.restore();
+    }
+    bufCtx.restore();
+  }
+
+  // 19. Liquid Aurora Plasma Interference Currents (bPlasma=1)
+  if (p.plasma && match('bPlasma')) {
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 5; i++) {
+      const px = cx + Math.sin(t * (0.62 + i * 0.17) + i * 1.4) * bw * 0.34;
+      const py = cy + Math.cos(t * (0.51 + i * 0.19) + i * 2.1) * bh * 0.32;
+      const rad = unit * (0.34 + 0.14 * Math.sin(t * 1.3 + i) + bass * 0.12);
+      const h = (i % 2 === 0 ? goldHue : moodHue) + i * 24;
+      const g = bufCtx.createRadialGradient(px, py, 2, px, py, rad);
+      g.addColorStop(0, `hsla(${h % 360}, 96%, 64%, ${(0.34 + mid * 0.18).toFixed(2)})`);
+      g.addColorStop(0.55, `hsla(${(h + 40) % 360}, 92%, 52%, 0.14)`);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      bufCtx.fillStyle = g;
+      bufCtx.beginPath();
+      bufCtx.arc(px, py, rad, 0, Math.PI * 2);
+      bufCtx.fill();
+    }
+    bufCtx.restore();
+  }
+
+  // 20. Sacred Geometry — Flower of Life & Rotating Merkaba Star (bSacredGeo=1)
+  if (p.sacredGeo && match('bSacredGeo')) {
+    const r = unit * (0.165 + bass * 0.02 + kick * 0.018);
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.translate(cx, cy);
+    bufCtx.rotate(t * 0.15);
+
+    bufCtx.strokeStyle = `hsla(${goldHue}, 94%, 74%, ${(0.56 + mid * 0.25).toFixed(2)})`;
+    bufCtx.lineWidth = 1.2;
+    // Center circle + 6 surrounding Flower of Life circles
+    bufCtx.beginPath();
+    bufCtx.arc(0, 0, r, 0, Math.PI * 2);
+    bufCtx.stroke();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      bufCtx.beginPath();
+      bufCtx.arc(Math.cos(a) * r, Math.sin(a) * r, r, 0, Math.PI * 2);
+      bufCtx.stroke();
+    }
+    // Outer bounding ring
+    bufCtx.strokeStyle = `hsla(${moodHue}, 94%, 72%, 0.65)`;
+    bufCtx.lineWidth = 1.4;
+    bufCtx.beginPath();
+    bufCtx.arc(0, 0, r * 2, 0, Math.PI * 2);
+    bufCtx.stroke();
+
+    // Dual counter-rotating Merkaba triangles
+    for (let dir of [-1, 1]) {
+      bufCtx.save();
+      bufCtx.rotate(dir * t * 0.22 + (dir === 1 ? Math.PI : 0));
+      bufCtx.beginPath();
+      for (let v = 0; v <= 3; v++) {
+        const a = (v / 3) * Math.PI * 2 - Math.PI / 2;
+        const x = Math.cos(a) * r * 1.92;
+        const y = Math.sin(a) * r * 1.92;
+        if (v === 0) bufCtx.moveTo(x, y);
+        else bufCtx.lineTo(x, y);
+      }
+      bufCtx.strokeStyle = `hsla(${dir === 1 ? goldHue : moodHue}, 98%, 76%, ${(0.68 + treble * 0.22).toFixed(2)})`;
+      bufCtx.lineWidth = 1.5;
+      bufCtx.stroke();
+      bufCtx.restore();
+    }
+    bufCtx.restore();
+  }
+
+  // 21. Audio Beat Shockwave Pulse Rings (bShockwave=1)
+  if (p.shockwave && match('bShockwave')) {
+    if (kick > 0.36 && milkShockwaves.length < 5 && (milkShockwaves.length === 0 || milkShockwaves[milkShockwaves.length - 1].r > 0.14)) {
+      milkShockwaves.push({ r: 0.04, alpha: 0.85 + kick * 0.15, hue: Math.random() < 0.5 ? goldHue : moodHue, w: 2.6 + kick * 2.0 });
+    }
+    if (milkShockwaves.length > 0) {
+      bufCtx.save();
+      bufCtx.globalCompositeOperation = 'screen';
+      for (let i = milkShockwaves.length - 1; i >= 0; i--) {
+        const sw = milkShockwaves[i];
+        sw.r += 0.016 + bass * 0.012;
+        sw.alpha *= 0.945;
+        if (sw.alpha < 0.03 || sw.r > 0.88) { milkShockwaves.splice(i, 1); continue; }
+        bufCtx.strokeStyle = `hsla(${sw.hue}, 96%, 72%, ${sw.alpha.toFixed(2)})`;
+        bufCtx.lineWidth = Math.max(0.8, sw.w * sw.alpha);
+        bufCtx.beginPath();
+        bufCtx.arc(cx, cy, unit * sw.r, 0, Math.PI * 2);
+        bufCtx.stroke();
+      }
+      bufCtx.restore();
+    }
+  }
+
+  // 22. Elemental Orbiting Flame Orbs (bOrbitOrbs=1, nOrbCount=2..8 — 3 = Invoker Quas/Wex/Exort!)
+  if (p.orbitOrbs && match('bOrbitOrbs')) {
+    const count = p.orbCount || 3;
+    const spd = p.particleSpeed || 1.0;
+    const rx = unit * (0.33 + mid * 0.035);
+    const ry = unit * (0.16 + bass * 0.025);
+    // Quas (Ice Cyan 196), Wex (Arcane Violet 288), Exort (Solar Fire 24)
+    const elementalHues = [196, 288, 24, 148, 336, 52, 220, 10];
+    const outerHues = [214, 312, 8, 175, 355, 36, 248, 350];
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+
+    for (let i = 0; i < count; i++) {
+      const a = t * 0.95 * spd + (i / count) * Math.PI * 2;
+      const tilt = count === 3 ? 0.08 : (i % 2 === 0 ? 0.22 : -0.22);
+      const bobY = Math.sin(t * 2.4 * spd + i * 2.1) * (unit * 0.022);
+      const ox = Math.cos(a) * rx;
+      const oy = Math.sin(a) * ry;
+      const px = cx + ox * Math.cos(tilt) - oy * Math.sin(tilt);
+      const py = cy - unit * 0.04 + ox * Math.sin(tilt) + oy * Math.cos(tilt) + bobY;
+      const depth = 0.78 + 0.22 * Math.sin(a);
+      const rOrb = (8.8 + bass * 3.8 + kick * 2.4) * (unit / 230) * depth;
+      const orbHue = count === 3 ? elementalHues[i] : ((goldHue + (i / count) * 240) % 360);
+      const rimHue = count === 3 ? outerHues[i] : ((orbHue + 22) % 360);
+
+      // Subtle orbiting luminous tail behind the orb's path
+      for (let tr = 1; tr <= 6; tr++) {
+        const ta = a - tr * 0.095;
+        const tox = Math.cos(ta) * rx;
+        const toy = Math.sin(ta) * ry;
+        const tpx = cx + tox * Math.cos(tilt) - toy * Math.sin(tilt);
+        const tpy = cy - unit * 0.04 + tox * Math.sin(tilt) + toy * Math.cos(tilt) + bobY;
+        bufCtx.fillStyle = `hsla(${orbHue}, 98%, 68%, ${((1 - tr / 7) * 0.34).toFixed(2)})`;
+        bufCtx.beginPath();
+        bufCtx.arc(tpx, tpy, Math.max(1.2, rOrb * (1 - tr / 8)), 0, Math.PI * 2);
+        bufCtx.fill();
+      }
+
+      // Rising flickering elemental flame tail directly above each orb
+      const tailH = rOrb * (3.1 + bass * 1.1 + mid * 0.6 + Math.sin(t * 5.8 + i * 2.3) * 0.35);
+      const sway1 = Math.sin(t * 5.2 * spd + i * 1.9) * (rOrb * 0.55);
+      const sway2 = Math.cos(t * 6.8 * spd + i * 2.7) * (rOrb * 0.28);
+
+      // Outer blazing elemental flame plume
+      const fg1 = bufCtx.createLinearGradient(px, py + rOrb, px + sway1, py - tailH);
+      fg1.addColorStop(0, `hsla(${orbHue}, 100%, 70%, 0.92)`);
+      fg1.addColorStop(0.55, `hsla(${rimHue}, 98%, 54%, 0.68)`);
+      fg1.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      bufCtx.fillStyle = fg1;
+      bufCtx.beginPath();
+      bufCtx.moveTo(px, py + rOrb * 1.05);
+      bufCtx.bezierCurveTo(px + rOrb * 1.25, py + rOrb * 0.85, px + rOrb * 1.18, py - tailH * 0.28, px + sway1, py - tailH);
+      bufCtx.bezierCurveTo(px - rOrb * 1.18, py - tailH * 0.28, px - rOrb * 1.25, py + rOrb * 0.85, px, py + rOrb * 1.05);
+      bufCtx.closePath();
+      bufCtx.fill();
+
+      // Inner incandescent white-tinted flame tongue
+      const fg2 = bufCtx.createLinearGradient(px, py + rOrb * 0.6, px + sway2, py - tailH * 0.65);
+      fg2.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+      fg2.addColorStop(0.55, `hsla(${orbHue}, 100%, 82%, 0.85)`);
+      fg2.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      bufCtx.fillStyle = fg2;
+      bufCtx.beginPath();
+      bufCtx.moveTo(px, py + rOrb * 0.68);
+      bufCtx.bezierCurveTo(px + rOrb * 0.68, py + rOrb * 0.55, px + rOrb * 0.64, py - tailH * 0.16, px + sway2, py - tailH * 0.65);
+      bufCtx.bezierCurveTo(px - rOrb * 0.64, py - tailH * 0.16, px - rOrb * 0.68, py + rOrb * 0.55, px, py + rOrb * 0.68);
+      bufCtx.closePath();
+      bufCtx.fill();
+
+      // Luminous orb core + outer aura
+      const g = bufCtx.createRadialGradient(px, py, 0.5, px, py, rOrb * 2.9);
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+      g.addColorStop(0.32, `hsla(${orbHue}, 100%, 72%, 0.90)`);
+      g.addColorStop(0.65, `hsla(${rimHue}, 96%, 54%, 0.34)`);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      bufCtx.fillStyle = g;
+      bufCtx.beginPath();
+      bufCtx.arc(px, py, rOrb * 2.9, 0, Math.PI * 2);
+      bufCtx.fill();
+    }
+    bufCtx.restore();
+  }
+
+  // 23. 3D Rotating DNA Double Helix Strand (bDNAHelix=1)
+  if (p.dnaHelix && match('bDNAHelix')) {
+    const nodes = 22;
+    const spanW = bw * 0.86;
+    const ampY = bh * (0.16 + bass * 0.08);
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < nodes; i++) {
+      const frac = i / (nodes - 1);
+      const x = bw * 0.07 + frac * spanW;
+      const ph = frac * Math.PI * 3.5 + t * 2.2 * (p.particleSpeed || 1.0);
+      const y1 = cy + Math.sin(ph) * ampY;
+      const y2 = cy - Math.sin(ph) * ampY;
+      const z1 = Math.cos(ph);
+
+      // Connecting energy rung
+      bufCtx.strokeStyle = `hsla(${(goldHue + frac * 90) % 360}, 92%, 70%, ${(0.28 + Math.abs(z1) * 0.34).toFixed(2)})`;
+      bufCtx.lineWidth = 1.2;
+      bufCtx.beginPath();
+      bufCtx.moveTo(x, y1);
+      bufCtx.lineTo(x, y2);
+      bufCtx.stroke();
+
+      // Strand A & B glowing nodes
+      bufCtx.fillStyle = `hsla(${goldHue}, 98%, 74%, ${(0.55 + (z1 + 1) * 0.22).toFixed(2)})`;
+      bufCtx.beginPath();
+      bufCtx.arc(x, y1, 2.2 + (z1 + 1) * 1.6, 0, Math.PI * 2);
+      bufCtx.fill();
+
+      bufCtx.fillStyle = `hsla(${moodHue}, 98%, 74%, ${(0.55 + (-z1 + 1) * 0.22).toFixed(2)})`;
+      bufCtx.beginPath();
+      bufCtx.arc(x, y2, 2.2 + (-z1 + 1) * 1.6, 0, Math.PI * 2);
+      bufCtx.fill();
+    }
+    bufCtx.restore();
+  }
+
+  // 24. Cosmic Black Hole & Relativistic Accretion Disk (bBlackHole=1)
+  if (p.blackHole && match('bBlackHole')) {
+    const rCore = unit * (0.16 + bass * 0.015);
+    bufCtx.save();
+    bufCtx.translate(cx, cy);
+
+    // Tilted blazing accretion disk glow + orbiting plasma filaments
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.rotate(-0.22 + Math.sin(t * 0.4) * 0.06);
+    for (let ring = 0; ring < 3; ring++) {
+      const rx = rCore * (2.2 + ring * 0.48 + kick * 0.16);
+      const ry = rCore * (0.55 + ring * 0.14);
+      bufCtx.strokeStyle = `hsla(${(goldHue + ring * 26) % 360}, 98%, ${(76 - ring * 10)}%, ${(0.68 - ring * 0.16).toFixed(2)})`;
+      bufCtx.lineWidth = 3.2 - ring * 0.8;
+      bufCtx.beginPath();
+      bufCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      bufCtx.stroke();
+
+      // Orbiting incandescent plasma arc streaking around event horizon
+      const a0 = t * (1.8 - ring * 0.35) + ring * 2.1;
+      bufCtx.strokeStyle = 'rgba(255, 250, 235, 0.85)';
+      bufCtx.lineWidth = 2.0;
+      bufCtx.beginPath();
+      bufCtx.ellipse(0, 0, rx, ry, 0, a0, a0 + 1.05);
+      bufCtx.stroke();
+    }
+    // Lensing photon halo
+    const g = bufCtx.createRadialGradient(0, 0, rCore * 0.85, 0, 0, rCore * 2.1);
+    g.addColorStop(0, `hsla(${goldHue}, 100%, 82%, 0.82)`);
+    g.addColorStop(0.35, `hsla(${moodHue}, 95%, 56%, 0.34)`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    bufCtx.fillStyle = g;
+    bufCtx.beginPath();
+    bufCtx.arc(0, 0, rCore * 2.1, 0, Math.PI * 2);
+    bufCtx.fill();
+    bufCtx.restore();
+
+    // Pitch-black Event Horizon singularity core
+    bufCtx.globalCompositeOperation = 'source-over';
+    bufCtx.fillStyle = '#020205';
+    bufCtx.beginPath();
+    bufCtx.arc(0, 0, rCore, 0, Math.PI * 2);
+    bufCtx.fill();
+    bufCtx.strokeStyle = `hsla(${goldHue}, 100%, 86%, 0.9)`;
+    bufCtx.lineWidth = 1.4;
+    bufCtx.stroke();
+    bufCtx.restore();
+  }
+
+  // 25. Golden Ratio Fibonacci Spiral & Phyllotaxis Vortex (bGoldenSpiral=1)
+  if (p.goldenSpiral && match('bGoldenSpiral')) {
+    const phiAngle = 2.399963229728653; // 137.5077 deg Golden Angle
+    const spd = p.particleSpeed || 1.0;
+    const maxR = unit * (0.48 + bass * 0.06);
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.translate(cx, cy);
+    bufCtx.rotate(t * 0.55 * spd);
+
+    // 4 continuously spinning Golden Ratio logarithmic spiral arms (r = a * e^(b*theta))
+    const arms = 4;
+    const bGrow = 0.215; // ln(phi) / (pi/2) approx golden spiral growth factor
+    for (let arm = 0; arm < arms; arm++) {
+      const baseA = (arm / arms) * Math.PI * 2;
+      const h = (goldHue + (arm % 2 === 0 ? 0 : (moodHue - goldHue + 360) % 360)) % 360;
+      bufCtx.beginPath();
+      for (let s = 0; s <= 90; s++) {
+        const th = (s / 90) * Math.PI * 4.2;
+        const r = 3.5 * Math.exp(bGrow * th) * (maxR / 62) * (1 + kick * 0.08);
+        if (r > maxR * 1.25) break;
+        const px = Math.cos(th + baseA) * r;
+        const py = Math.sin(th + baseA) * r;
+        if (s === 0) bufCtx.moveTo(px, py);
+        else bufCtx.lineTo(px, py);
+      }
+      bufCtx.strokeStyle = `hsla(${h}, 96%, 72%, ${(0.72 + mid * 0.24).toFixed(2)})`;
+      bufCtx.lineWidth = 1.6 + kick * 1.1;
+      bufCtx.stroke();
+    }
+
+    // Golden-angle Fibonacci phyllotaxis luminous seed nodes pulsing outward
+    const seeds = 68;
+    const phaseShift = (t * 0.8 * spd) % 1;
+    for (let n = 1; n <= seeds; n++) {
+      const frac = ((n + phaseShift) / seeds);
+      const r = Math.sqrt(frac) * maxR * (0.94 + bass * 0.12);
+      const a = n * phiAngle - t * 0.25 * spd;
+      const dotR = (1.1 + frac * 2.2) * (1 + treble * 0.35);
+      const h = (goldHue + frac * 140) % 360;
+      bufCtx.fillStyle = `hsla(${h}, 98%, 76%, ${(0.35 + (1 - frac * 0.5) * 0.58).toFixed(2)})`;
+      bufCtx.beginPath();
+      bufCtx.arc(Math.cos(a) * r, Math.sin(a) * r, dotR, 0, Math.PI * 2);
+      bufCtx.fill();
+    }
+    bufCtx.restore();
+  }
+
+  // 26. Spinning Cosmic Spiral Galaxy (bGalaxy=1)
+  if (p.galaxy && match('bGalaxy')) {
+    const spd = p.particleSpeed || 1.0;
+    const arms = 3;
+    const maxR = unit * (0.50 + bass * 0.05);
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.translate(cx, cy);
+    bufCtx.scale(1, 0.72); // subtle 3D galactic tilt
+    bufCtx.rotate(t * 0.32 * spd);
+
+    // Radiant galactic nucleus
+    const core = bufCtx.createRadialGradient(0, 0, 1, 0, 0, maxR * 0.38);
+    core.addColorStop(0, 'rgba(255, 255, 255, 0.90)');
+    core.addColorStop(0.4, `hsla(${goldHue}, 96%, 68%, 0.48)`);
+    core.addColorStop(1, 'rgba(0,0,0,0)');
+    bufCtx.fillStyle = core;
+    bufCtx.beginPath();
+    bufCtx.arc(0, 0, maxR * 0.38, 0, Math.PI * 2);
+    bufCtx.fill();
+
+    // Swirling stardust arms
+    for (let arm = 0; arm < arms; arm++) {
+      const offset = (arm / arms) * Math.PI * 2;
+      for (let i = 1; i <= 36; i++) {
+        const f = i / 36;
+        const twist = f * 3.8 + offset;
+        const r = f * maxR;
+        const jitter = Math.sin(i * 12.7 + arm * 5.3) * (6 + f * 14);
+        const sx = Math.cos(twist) * r + Math.cos(twist + 1.5) * jitter;
+        const sy = Math.sin(twist) * r + Math.sin(twist + 1.5) * jitter;
+        const h = (goldHue + f * ((moodHue - goldHue + 360) % 360)) % 360;
+        const sr = (1.0 + (1 - f) * 2.2) * (1 + treble * 0.35);
+        bufCtx.fillStyle = `hsla(${h}, 95%, 76%, ${(0.85 * (1 - f * 0.65)).toFixed(2)})`;
+        bufCtx.beginPath();
+        bufCtx.arc(sx, sy, sr, 0, Math.PI * 2);
+        bufCtx.fill();
+      }
+    }
+    bufCtx.restore();
+  }
+
+  // 27. Bending Spacetime Wormhole Wireframe (bWormhole=1)
+  if (p.wormhole && match('bWormhole')) {
+    const spd = p.particleSpeed || 1.0;
+    const ribs = 14;
+    const rings = 9;
+    const scroll = (t * 0.62 * spd) % 1;
+    const bendX = Math.sin(t * 0.65) * bw * 0.16;
+    const bendY = Math.cos(t * 0.52) * bh * 0.12;
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+
+    // Longitudinal curving ribs converging into the wormhole throat
+    for (let i = 0; i < ribs; i++) {
+      const a = (i / ribs) * Math.PI * 2 + t * 0.25;
+      const x1 = cx + Math.cos(a) * bw * 0.72;
+      const y1 = cy + Math.sin(a) * bh * 0.72;
+      const x0 = cx + bendX + Math.cos(a + 0.8) * unit * 0.05;
+      const y0 = cy + bendY + Math.sin(a + 0.8) * unit * 0.05;
+      bufCtx.strokeStyle = `hsla(${(moodHue + (i / ribs) * 80) % 360}, 92%, 68%, 0.42)`;
+      bufCtx.lineWidth = 1.1;
+      bufCtx.beginPath();
+      bufCtx.moveTo(x0, y0);
+      bufCtx.quadraticCurveTo(cx + bendX * 0.4, cy + bendY * 0.4, x1, y1);
+      bufCtx.stroke();
+    }
+
+    // Concentric warped throat rings pulling toward viewer
+    for (let k = 0; k < rings; k++) {
+      const z = (k + scroll) / rings;
+      const p2 = z * z;
+      const rx = cx + bendX * (1 - p2);
+      const ry = cy + bendY * (1 - p2);
+      const rad = unit * (0.04 + p2 * 0.66) * (1 + kick * 0.06);
+      const h = (goldHue + z * 120) % 360;
+      bufCtx.strokeStyle = `hsla(${h}, 96%, 72%, ${(Math.sin(z * Math.PI) * (0.72 + bass * 0.22)).toFixed(2)})`;
+      bufCtx.lineWidth = 1.0 + p2 * 1.8;
+      bufCtx.beginPath();
+      bufCtx.arc(rx, ry, rad, 0, Math.PI * 2);
+      bufCtx.stroke();
+    }
+    bufCtx.restore();
+  }
+
+  // 28. Recursive Glowing Fractal Tree / Kaleido Branches (bFractal=1)
+  if (p.fractal && match('bFractal')) {
+    const spread = 0.42 + mid * 0.24 + Math.sin(t * 1.1) * 0.08;
+    const sway = Math.sin(t * 0.9) * 0.07;
+    const len0 = unit * (0.20 + bass * 0.035);
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.lineCap = 'round';
+    const drawBranch = (x, y, len, ang, depth) => {
+      if (depth <= 0 || len < 4) return;
+      const x2 = x + Math.cos(ang) * len;
+      const y2 = y + Math.sin(ang) * len;
+      const h = (goldHue + (6 - depth) * 28) % 360;
+      bufCtx.strokeStyle = `hsla(${h}, 95%, ${(58 + (6 - depth) * 6)}%, ${(0.35 + depth * 0.11).toFixed(2)})`;
+      bufCtx.lineWidth = Math.max(0.8, depth * 0.65);
+      bufCtx.beginPath();
+      bufCtx.moveTo(x, y);
+      bufCtx.lineTo(x2, y2);
+      bufCtx.stroke();
+      drawBranch(x2, y2, len * 0.72, ang - spread + sway, depth - 1);
+      drawBranch(x2, y2, len * 0.72, ang + spread + sway, depth - 1);
+    };
+    drawBranch(cx, bh * 0.92, len0, -Math.PI / 2, 6);
+    bufCtx.restore();
+  }
+
+  // 29. Liquid Metaballs / Lava Energy Blobs (bMetaballs=1)
+  if (p.metaballs && match('bMetaballs')) {
+    const spd = p.particleSpeed || 1.0;
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 6; i++) {
+      const mx = cx + Math.sin(t * (0.75 + i * 0.16) * spd + i * 1.9) * bw * 0.28;
+      const my = cy + Math.cos(t * (0.62 + i * 0.14) * spd + i * 2.4) * bh * 0.26;
+      const mr = unit * (0.14 + 0.05 * Math.sin(t * 2.1 + i) + bass * 0.06 + kick * 0.04);
+      const h = (i % 2 === 0 ? goldHue : moodHue) + i * 18;
+      const g = bufCtx.createRadialGradient(mx, my, 1, mx, my, mr);
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+      g.addColorStop(0.38, `hsla(${h % 360}, 98%, 64%, 0.72)`);
+      g.addColorStop(0.75, `hsla(${(h + 30) % 360}, 94%, 50%, 0.22)`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      bufCtx.fillStyle = g;
+      bufCtx.beginPath();
+      bufCtx.arc(mx, my, mr, 0, Math.PI * 2);
+      bufCtx.fill();
+    }
+    bufCtx.restore();
+  }
+
+  // 30. Audio-Reactive Starburst Fireworks / Supernova (bFireworks=1)
+  if (p.fireworks && match('bFireworks')) {
+    if ((kick > 0.42 || Math.random() < 0.025) && milkFireworks.length < 4) {
+      const fx = bw * (0.18 + Math.random() * 0.64);
+      const fy = bh * (0.16 + Math.random() * 0.46);
+      const hue = Math.random() < 0.5 ? goldHue : ((moodHue + Math.random() * 80) % 360);
+      const rays = Array.from({ length: 18 }, (_, i) => ({
+        a: (i / 18) * Math.PI * 2 + Math.random() * 0.15,
+        spd: 1.4 + Math.random() * 2.4
+      }));
+      milkFireworks.push({ x: fx, y: fy, r: 2, life: 1.0, hue, rays });
+    }
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.lineCap = 'round';
+    for (let i = milkFireworks.length - 1; i >= 0; i--) {
+      const fw = milkFireworks[i];
+      fw.r += 2.2 * (p.particleSpeed || 1.0);
+      fw.life -= 0.022;
+      if (fw.life <= 0) { milkFireworks.splice(i, 1); continue; }
+      for (const ray of fw.rays) {
+        const d1 = fw.r * ray.spd * 0.55;
+        const d0 = Math.max(0, d1 - 12 * fw.life);
+        bufCtx.strokeStyle = `hsla(${fw.hue}, 98%, 74%, ${(fw.life * 0.88).toFixed(2)})`;
+        bufCtx.lineWidth = 1.6 * fw.life + 0.5;
+        bufCtx.beginPath();
+        bufCtx.moveTo(fw.x + Math.cos(ray.a) * d0, fw.y + Math.sin(ray.a) * d0 + (1 - fw.life) * 14);
+        bufCtx.lineTo(fw.x + Math.cos(ray.a) * d1, fw.y + Math.sin(ray.a) * d1 + (1 - fw.life) * 18);
+        bufCtx.stroke();
+      }
+    }
+    bufCtx.restore();
+  }
+
+  // 31. Spirit Flame / Blazing Orb with Rising Flickering Flame Tail (bFlame=1)
+  if (p.flame && match('bFlame')) {
+    const spd = p.particleSpeed || 1.0;
+    // Gently bobbing & swaying orb center
+    const fx = cx + Math.sin(t * 1.65 * spd) * (unit * 0.032) + Math.cos(t * 2.9 * spd) * (unit * 0.012);
+    const fy = cy + unit * 0.09 + Math.cos(t * 1.9 * spd) * (unit * 0.024);
+    const rOrb = unit * (0.135 + bass * 0.032 + kick * 0.025);
+    const tailH = rOrb * (2.6 + bass * 1.15 + mid * 0.55 + Math.sin(t * 5.2) * 0.22);
+
+    // Spawn tiny luminous flame wisps rising off the core
+    if (milkFlameWisps.length < 22 && Math.random() < 0.45) {
+      milkFlameWisps.push({
+        x: fx + (Math.random() - 0.5) * rOrb * 1.15,
+        y: fy - rOrb * (0.1 + Math.random() * 0.5),
+        vx: (Math.random() - 0.5) * 0.55,
+        vy: 1.45 + Math.random() * 1.85,
+        r: rOrb * (0.14 + Math.random() * 0.24),
+        phase: Math.random() * Math.PI * 2,
+        life: 1.0
+      });
+    }
+
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+
+    // Warm outer heat halo around orb & upward flame plume
+    const halo = bufCtx.createRadialGradient(fx, fy - rOrb * 0.35, rOrb * 0.2, fx, fy - rOrb * 0.35, rOrb * 3.2);
+    halo.addColorStop(0, `hsla(${goldHue}, 100%, 66%, ${(0.44 + bass * 0.18).toFixed(2)})`);
+    halo.addColorStop(0.45, `hsla(${moodHue}, 95%, 52%, 0.16)`);
+    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    bufCtx.fillStyle = halo;
+    bufCtx.beginPath();
+    bufCtx.arc(fx, fy - rOrb * 0.35, rOrb * 3.2, 0, Math.PI * 2);
+    bufCtx.fill();
+
+    // 3 Layered Teardrop Flickering Flame Plumes (Outer -> Mid -> Inner White-Hot Core)
+    const drawPlume = (widthM, heightM, swayAmp, phaseOff, colTop, colBot, alpha) => {
+      const wP = rOrb * widthM;
+      const hP = tailH * heightM;
+      const tipX = fx + Math.sin(t * 4.4 * spd + phaseOff) * (wP * swayAmp) + Math.sin(t * 7.8 * spd + phaseOff) * (wP * 0.14);
+      const tipY = fy - hP;
+      const g = bufCtx.createLinearGradient(fx, fy + wP, tipX, tipY);
+      g.addColorStop(0, colBot);
+      g.addColorStop(0.55, colTop);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+      bufCtx.fillStyle = g;
+      bufCtx.globalAlpha = alpha;
+      bufCtx.beginPath();
+      // Round bottom bulb of orb
+      bufCtx.moveTo(fx, fy + wP);
+      bufCtx.bezierCurveTo(
+        fx + wP * 1.12, fy + wP * 0.92,
+        fx + wP * 1.25, fy - hP * 0.28,
+        tipX + Math.cos(t * 5.6 + phaseOff) * (wP * 0.12), tipY
+      );
+      bufCtx.bezierCurveTo(
+        fx - wP * 1.25, fy - hP * 0.28,
+        fx - wP * 1.12, fy + wP * 0.92,
+        fx, fy + wP
+      );
+      bufCtx.closePath();
+      bufCtx.fill();
+    };
+
+    // Outer fiery envelope (secondary / deep fire hue)
+    drawPlume(1.18, 1.10, 0.42, 0.0, `hsla(${moodHue}, 98%, 54%, 0.72)`, `hsla(${goldHue}, 100%, 58%, 0.92)`, 0.78);
+    // Secondary flickering side-licking tongue
+    drawPlume(0.92, 0.94, 0.58, 2.1, `hsla(${goldHue}, 100%, 64%, 0.85)`, `hsla(${goldHue}, 100%, 72%, 0.96)`, 0.84);
+    // Hot incandescent inner core flame
+    drawPlume(0.58, 0.68, 0.28, 4.0, `hsla(${goldHue}, 100%, 84%, 0.92)`, 'rgba(255, 255, 255, 0.98)', 0.94);
+
+    // Rising detaching flame wisps curling upward off the flame tail
+    bufCtx.globalAlpha = 1;
+    for (let i = milkFlameWisps.length - 1; i >= 0; i--) {
+      const wp = milkFlameWisps[i];
+      wp.phase += 0.12 * spd;
+      wp.x += (wp.vx + Math.sin(wp.phase) * 0.65) * spd;
+      wp.y -= wp.vy * spd * (0.9 + bass * 0.45);
+      wp.life -= 0.022 * spd;
+      if (wp.life <= 0) { milkFlameWisps.splice(i, 1); continue; }
+      const rW = Math.max(1.2, wp.r * wp.life);
+      const wg = bufCtx.createRadialGradient(wp.x, wp.y, 0.2, wp.x, wp.y, rW * 1.8);
+      wg.addColorStop(0, `rgba(255, 252, 238, ${(wp.life * 0.85).toFixed(2)})`);
+      wg.addColorStop(0.45, `hsla(${goldHue}, 100%, 66%, ${(wp.life * 0.68).toFixed(2)})`);
+      wg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      bufCtx.fillStyle = wg;
+      bufCtx.beginPath();
+      bufCtx.arc(wp.x, wp.y, rW * 1.8, 0, Math.PI * 2);
+      bufCtx.fill();
+    }
+
+    // Crisp luminous spherical flame core at base of plume
+    const orbG = bufCtx.createRadialGradient(fx, fy, 1, fx, fy, rOrb * 1.15);
+    orbG.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+    orbG.addColorStop(0.42, `hsla(${goldHue}, 100%, 76%, 0.92)`);
+    orbG.addColorStop(0.82, `hsla(${moodHue}, 98%, 56%, 0.48)`);
+    orbG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    bufCtx.fillStyle = orbG;
+    bufCtx.beginPath();
+    bufCtx.arc(fx, fy, rOrb * 1.15, 0, Math.PI * 2);
+    bufCtx.fill();
+
+    bufCtx.restore();
+  }
+
+  // 32. Generative Curl / Flow Field Silk Streams (bFlowField=1)
+  if (p.flowField && match('bFlowField')) {
+    const spd = p.particleSpeed || 1.0;
+    if (milkFlowAgents.length !== 48) {
+      milkFlowAgents = Array.from({ length: 48 }, () => ({
+        x: Math.random(), y: Math.random(), life: Math.random(), hueOff: Math.random() * 90 - 45
+      }));
+    }
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.lineCap = 'round';
+    for (let i = 0; i < milkFlowAgents.length; i++) {
+      const ag = milkFlowAgents[i];
+      const ox = ag.x * bw, oy = ag.y * bh;
+      const ang = (Math.sin(ag.x * 5.2 + t * 0.55) + Math.cos(ag.y * 5.2 - t * 0.45)) * Math.PI;
+      const step = (0.0085 + mid * 0.008) * spd;
+      ag.x += Math.cos(ang) * step;
+      ag.y += Math.sin(ang) * step;
+      ag.life -= 0.008 * spd;
+      if (ag.life <= 0 || ag.x < 0 || ag.x > 1 || ag.y < 0 || ag.y > 1) {
+        ag.x = Math.random(); ag.y = Math.random(); ag.life = 1.0;
+        continue;
+      }
+      const nx = ag.x * bw, ny = ag.y * bh;
+      const h = (goldHue + ag.hueOff + ag.x * 80 + 360) % 360;
+      bufCtx.strokeStyle = `hsla(${h}, 96%, 70%, ${(Math.sin(ag.life * Math.PI) * (0.68 + treble * 0.25)).toFixed(2)})`;
+      bufCtx.lineWidth = 1.4 + bass * 1.2;
+      bufCtx.beginPath();
+      bufCtx.moveTo(ox, oy);
+      bufCtx.lineTo(nx, ny);
+      bufCtx.stroke();
+    }
+    bufCtx.restore();
+  }
+
+  // 33. Constellation / Neural Plexus Network (bPlexus=1)
+  if (p.plexus && match('bPlexus')) {
+    const spd = p.particleSpeed || 1.0;
+    if (milkPlexusNodes.length !== 26) {
+      milkPlexusNodes = Array.from({ length: 26 }, () => ({
+        x: Math.random(), y: Math.random(),
+        vx: (Math.random() - 0.5) * 0.0038, vy: (Math.random() - 0.5) * 0.0038
+      }));
+    }
+    const maxDist = unit * (0.29 + bass * 0.05);
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    for (const nd of milkPlexusNodes) {
+      nd.x += nd.vx * spd; nd.y += nd.vy * spd;
+      if (nd.x < 0.02 || nd.x > 0.98) nd.vx *= -1;
+      if (nd.y < 0.02 || nd.y > 0.98) nd.vy *= -1;
+    }
+    for (let i = 0; i < milkPlexusNodes.length; i++) {
+      const a = milkPlexusNodes[i];
+      const ax = a.x * bw, ay = a.y * bh;
+      for (let j = i + 1; j < milkPlexusNodes.length; j++) {
+        const b = milkPlexusNodes[j];
+        const bx = b.x * bw, by = b.y * bh;
+        const dist = Math.hypot(ax - bx, ay - by);
+        if (dist < maxDist) {
+          const f = 1 - dist / maxDist;
+          bufCtx.strokeStyle = `hsla(${(moodHue + f * 60) % 360}, 95%, 72%, ${(f * (0.58 + kick * 0.25)).toFixed(2)})`;
+          bufCtx.lineWidth = 0.8 + f * 1.2;
+          bufCtx.beginPath();
+          bufCtx.moveTo(ax, ay);
+          bufCtx.lineTo(bx, by);
+          bufCtx.stroke();
+        }
+      }
+      bufCtx.fillStyle = `hsla(${goldHue}, 100%, 84%, 0.88)`;
+      bufCtx.beginPath();
+      bufCtx.arc(ax, ay, 1.8 + treble * 1.2, 0, Math.PI * 2);
+      bufCtx.fill();
+    }
+    bufCtx.restore();
+  }
+
+  // 34. Magnetic Dipole Flux Lines (bMagField=1)
+  if (p.magField && match('bMagField')) {
+    const spd = p.particleSpeed || 1.0;
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.translate(cx, cy);
+    bufCtx.rotate(Math.sin(t * 0.45 * spd) * 0.35);
+    const loops = 6;
+    for (let side of [-1, 1]) {
+      for (let l = 1; l <= loops; l++) {
+        const R = unit * (0.12 + l * 0.082) * (1 + bass * 0.08);
+        const h = (side === 1 ? goldHue : moodHue) + l * 10;
+        bufCtx.beginPath();
+        for (let s = 0; s <= 44; s++) {
+          const th = (s / 44) * Math.PI;
+          const r = R * Math.sin(th) * Math.sin(th);
+          const mx = side * Math.sin(th) * r;
+          const my = -Math.cos(th) * r;
+          if (s === 0) bufCtx.moveTo(mx, my);
+          else bufCtx.lineTo(mx, my);
+        }
+        bufCtx.strokeStyle = `hsla(${h % 360}, 95%, 70%, ${(0.56 - l * 0.05 + mid * 0.22).toFixed(2)})`;
+        bufCtx.lineWidth = 1.25;
+        bufCtx.stroke();
+
+        // Traveling energy bead along dipole line
+        const bTh = ((t * 0.85 * spd + l * 0.23) % 1) * Math.PI;
+        const bR = R * Math.sin(bTh) * Math.sin(bTh);
+        bufCtx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        bufCtx.beginPath();
+        bufCtx.arc(side * Math.sin(bTh) * bR, -Math.cos(bTh) * bR, 1.8 + kick * 1.2, 0, Math.PI * 2);
+        bufCtx.fill();
+      }
+    }
+    bufCtx.restore();
+  }
+
+  // 35. 3D Lorenz Strange Chaos Attractor (bAttractor=1)
+  if (p.attractor && match('bAttractor')) {
+    const spd = p.particleSpeed || 1.0;
+    const dtL = 0.0075 * spd;
+    for (let step = 0; step < 3; step++) {
+      const { x, y, z } = milkLorenzPos;
+      const dx = 10 * (y - x);
+      const dy = x * (28 - z) - y;
+      const dz = x * y - (8 / 3) * z;
+      milkLorenzPos.x += dx * dtL;
+      milkLorenzPos.y += dy * dtL;
+      milkLorenzPos.z += dz * dtL;
+      milkLorenzTrail.push({ x: milkLorenzPos.x, y: milkLorenzPos.y, z: milkLorenzPos.z - 25 });
+      if (milkLorenzTrail.length > 170) milkLorenzTrail.shift();
+    }
+    const scaleL = unit * (0.0155 + bass * 0.0025);
+    const cosY = Math.cos(t * 0.45), sinY = Math.sin(t * 0.45);
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.lineCap = 'round';
+    for (let i = 1; i < milkLorenzTrail.length; i++) {
+      const a = milkLorenzTrail[i - 1], b = milkLorenzTrail[i];
+      const f = i / milkLorenzTrail.length;
+      const ax = cx + (a.x * cosY - a.z * sinY) * scaleL;
+      const ay = cy + a.y * scaleL;
+      const bx = cx + (b.x * cosY - b.z * sinY) * scaleL;
+      const by = cy + b.y * scaleL;
+      const h = (goldHue + f * 150) % 360;
+      bufCtx.strokeStyle = `hsla(${h}, 98%, 70%, ${(f * (0.85 + treble * 0.15)).toFixed(2)})`;
+      bufCtx.lineWidth = 0.8 + f * 2.2;
+      bufCtx.beginPath();
+      bufCtx.moveTo(ax, ay);
+      bufCtx.lineTo(bx, by);
+      bufCtx.stroke();
+    }
+    bufCtx.restore();
+  }
+
+  // 36. 4D Rotating Hypercube / Tesseract Wireframe (bTesseract=1)
+  if (p.tesseract && match('bTesseract')) {
+    const spd = p.particleSpeed || 1.0;
+    const a1 = t * 0.65 * spd, a2 = t * 0.48 * spd, a3 = t * 0.35 * spd;
+    const verts2D = [];
+    const scaleT = unit * (0.46 + bass * 0.05 + kick * 0.04);
+    for (let i = 0; i < 16; i++) {
+      let x = (i & 1) ? 1 : -1;
+      let y = (i & 2) ? 1 : -1;
+      let z = (i & 4) ? 1 : -1;
+      let w = (i & 8) ? 1 : -1;
+      // Rotate in 4D XW and YZ planes
+      let nx = x * Math.cos(a1) - w * Math.sin(a1);
+      let nw = x * Math.sin(a1) + w * Math.cos(a1);
+      x = nx; w = nw;
+      let ny = y * Math.cos(a2) - z * Math.sin(a2);
+      let nz = y * Math.sin(a2) + z * Math.cos(a2);
+      y = ny; z = nz;
+      // Rotate in 3D XZ plane
+      nx = x * Math.cos(a3) - z * Math.sin(a3);
+      nz = x * Math.sin(a3) + z * Math.cos(a3);
+      x = nx; z = nz;
+      // Project 4D -> 3D -> 2D
+      const p4 = 1 / (2.7 - w);
+      const x3 = x * p4, y3 = y * p4, z3 = z * p4;
+      const p3 = 1 / (2.4 - z3);
+      verts2D.push([cx + x3 * p3 * scaleT * 2.2, cy + y3 * p3 * scaleT * 2.2, w]);
+    }
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 16; i++) {
+      for (let bit = 0; bit < 4; bit++) {
+        const j = i ^ (1 << bit);
+        if (j > i) {
+          const [x1, y1, w1] = verts2D[i];
+          const [x2, y2, w2] = verts2D[j];
+          const isInner = (w1 + w2) < 0;
+          const h = isInner ? moodHue : goldHue;
+          bufCtx.strokeStyle = `hsla(${h}, 96%, ${isInner ? 68 : 76}%, ${(isInner ? 0.58 : 0.85).toFixed(2)})`;
+          bufCtx.lineWidth = (isInner ? 1.1 : 1.7) + kick * 0.8;
+          bufCtx.beginPath();
+          bufCtx.moveTo(x1, y1);
+          bufCtx.lineTo(x2, y2);
+          bufCtx.stroke();
+        }
+      }
+    }
+    bufCtx.restore();
+  }
+
+  // 37. Infinity Mirror Recursive Polygons (bInfinityMirror=1)
+  if (p.infinityMirror && match('bInfinityMirror')) {
+    const spd = p.particleSpeed || 1.0;
+    const depthCount = 11;
+    const scroll = (t * 0.42 * spd) % 1;
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < depthCount; i++) {
+      const z = (i + scroll) / depthCount;
+      const s = Math.pow(z, 1.55) * unit * 0.72 * (1 + kick * 0.06);
+      const tx = cx + Math.sin(t * 0.7 - z * 2.0) * bw * 0.08 * (1 - z);
+      const ty = cy + Math.cos(t * 0.6 - z * 1.8) * bh * 0.06 * (1 - z);
+      const h = (goldHue + z * 140) % 360;
+      const alpha = Math.sin(z * Math.PI) * (0.76 + mid * 0.22);
+      bufCtx.save();
+      bufCtx.translate(tx, ty);
+      bufCtx.rotate(t * 0.25 + z * 1.25);
+      bufCtx.strokeStyle = `hsla(${h}, 96%, 72%, ${alpha.toFixed(2)})`;
+      bufCtx.lineWidth = 0.9 + z * 2.0;
+      bufCtx.strokeRect(-s * 0.5, -s * 0.5, s, s);
+      bufCtx.restore();
+    }
+    bufCtx.restore();
+  }
+
+  // 38. Shimmering Underwater Caustics Web (bCaustics=1)
+  if (p.caustics && match('bCaustics')) {
+    const spd = p.particleSpeed || 1.0;
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    const lines = 9;
+    for (let k = 0; k < lines; k++) {
+      const baseY = (k / (lines - 1)) * bh;
+      const h = (moodHue + k * 14) % 360;
+      bufCtx.strokeStyle = `hsla(${h}, 94%, 72%, ${(0.24 + mid * 0.18).toFixed(2)})`;
+      bufCtx.lineWidth = 1.4;
+      bufCtx.beginPath();
+      for (let s = 0; s <= 32; s++) {
+        const f = s / 32;
+        const x = f * bw;
+        const y = baseY + Math.sin(f * 8 + t * 1.8 * spd + k * 0.9) * (14 + bass * 10)
+          + Math.cos(f * 15 - t * 1.3 * spd + k * 1.7) * 7;
+        if (s === 0) bufCtx.moveTo(x, y);
+        else bufCtx.lineTo(x, y);
+      }
+      bufCtx.stroke();
+    }
+    for (let k = 0; k < lines; k++) {
+      const baseX = (k / (lines - 1)) * bw;
+      const h = (goldHue + k * 14) % 360;
+      bufCtx.strokeStyle = `hsla(${h}, 94%, 74%, ${(0.20 + treble * 0.16).toFixed(2)})`;
+      bufCtx.lineWidth = 1.2;
+      bufCtx.beginPath();
+      for (let s = 0; s <= 24; s++) {
+        const f = s / 24;
+        const y = f * bh;
+        const x = baseX + Math.sin(f * 7 - t * 1.6 * spd + k * 1.2) * (14 + mid * 10);
+        if (s === 0) bufCtx.moveTo(x, y);
+        else bufCtx.lineTo(x, y);
+      }
+      bufCtx.stroke();
+    }
+    bufCtx.restore();
+  }
+
+  // 39. Active Tesla Coil Radial Plasma Arcs (bTesla=1)
+  if (p.tesla && match('bTesla')) {
+    const arcs = 5;
+    const reach = unit * (0.44 + bass * 0.10 + kick * 0.08);
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.lineCap = 'round';
+    bufCtx.lineJoin = 'round';
+    for (let a = 0; a < arcs; a++) {
+      const baseAng = (a / arcs) * Math.PI * 2 + t * 0.65 + Math.sin(t * 7 + a * 3) * 0.18;
+      const pts = [[cx, cy]];
+      for (let s = 1; s <= 7; s++) {
+        const frac = s / 7;
+        const jitter = (Math.sin(t * 38 + a * 11 + s * 7.3) * 0.24) * (1 - frac * 0.35);
+        const r = reach * frac;
+        pts.push([cx + Math.cos(baseAng + jitter) * r, cy + Math.sin(baseAng + jitter) * r]);
+      }
+      const h = a % 2 === 0 ? moodHue : goldHue;
+      bufCtx.beginPath();
+      pts.forEach(([px, py], idx) => (idx === 0 ? bufCtx.moveTo(px, py) : bufCtx.lineTo(px, py)));
+      bufCtx.strokeStyle = `hsla(${h}, 98%, 68%, ${(0.58 + kick * 0.32).toFixed(2)})`;
+      bufCtx.lineWidth = 3.0 + kick * 1.4;
+      bufCtx.stroke();
+      bufCtx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
+      bufCtx.lineWidth = 1.0;
+      bufCtx.stroke();
+    }
+    bufCtx.restore();
+  }
+
+  // 40. Anime / Fantasy Arcane Magic Transmutation Circle (bMagicCircle=1)
+  if (p.magicCircle && match('bMagicCircle')) {
+    const R = unit * (0.40 + bass * 0.025 + kick * 0.02);
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.translate(cx, cy);
+
+    // Outer double rune ring
+    bufCtx.save();
+    bufCtx.rotate(t * 0.24);
+    bufCtx.strokeStyle = `hsla(${goldHue}, 98%, 74%, 0.78)`;
+    bufCtx.lineWidth = 1.6;
+    bufCtx.beginPath(); bufCtx.arc(0, 0, R, 0, Math.PI * 2); bufCtx.stroke();
+    bufCtx.lineWidth = 1.1;
+    bufCtx.beginPath(); bufCtx.arc(0, 0, R * 0.86, 0, Math.PI * 2); bufCtx.stroke();
+
+    // Runic geometric glyphs around the outer band
+    const glyphs = 24;
+    for (let i = 0; i < glyphs; i++) {
+      const a = (i / glyphs) * Math.PI * 2;
+      bufCtx.save();
+      bufCtx.rotate(a);
+      bufCtx.strokeStyle = `hsla(${i % 2 === 0 ? goldHue : moodHue}, 98%, 78%, 0.72)`;
+      bufCtx.lineWidth = 1.1;
+      bufCtx.beginPath();
+      bufCtx.moveTo(0, -R * 0.89);
+      bufCtx.lineTo(0, -R * 0.97);
+      if (i % 3 === 0) {
+        bufCtx.moveTo(-3, -R * 0.93);
+        bufCtx.lineTo(3, -R * 0.93);
+      } else if (i % 3 === 1) {
+        bufCtx.moveTo(-2.5, -R * 0.96);
+        bufCtx.lineTo(2.5, -R * 0.90);
+      }
+      bufCtx.stroke();
+      bufCtx.restore();
+    }
+
+    // 4 Cardinal mini-sigil circles
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2;
+      bufCtx.strokeStyle = `hsla(${moodHue}, 96%, 76%, 0.76)`;
+      bufCtx.lineWidth = 1.3;
+      bufCtx.beginPath();
+      bufCtx.arc(Math.cos(a) * R * 0.86, Math.sin(a) * R * 0.86, R * 0.14, 0, Math.PI * 2);
+      bufCtx.stroke();
+    }
+    bufCtx.restore();
+
+    // Counter-rotating inscribed Hexagram + Square inside
+    bufCtx.save();
+    bufCtx.rotate(-t * 0.30);
+    bufCtx.strokeStyle = `hsla(${moodHue}, 96%, 74%, 0.74)`;
+    bufCtx.lineWidth = 1.35;
+    const sq = R * 0.60;
+    bufCtx.strokeRect(-sq, -sq, sq * 2, sq * 2);
+    bufCtx.rotate(Math.PI / 4);
+    bufCtx.strokeStyle = `hsla(${goldHue}, 98%, 76%, 0.72)`;
+    bufCtx.strokeRect(-sq, -sq, sq * 2, sq * 2);
+    bufCtx.restore();
+    bufCtx.restore();
+  }
+
+  // 41. Rolling Volumetric Ground Fog / Smoke Mist (bFog=1)
+  if (p.fog && match('bFog')) {
+    const spd = p.particleSpeed || 1.0;
+    if (milkFogPuffs.length !== 9) {
+      milkFogPuffs = Array.from({ length: 9 }, (_, i) => ({
+        x: i / 8, y: 0.78 + (i % 3) * 0.08, r: 0.24 + (i % 4) * 0.06, vx: 0.0012 + (i % 3) * 0.0005
+      }));
+    }
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    for (const pf of milkFogPuffs) {
+      pf.x = (pf.x + pf.vx * spd) % 1.35;
+      const fx = (pf.x - 0.18) * bw;
+      const fy = pf.y * bh + Math.sin(t * 0.9 + pf.x * 5) * 6;
+      const fr = unit * pf.r * (1 + bass * 0.08);
+      const g = bufCtx.createRadialGradient(fx, fy, 2, fx, fy, fr);
+      g.addColorStop(0, `hsla(${moodHue}, 55%, 74%, ${(0.22 + mid * 0.08).toFixed(2)})`);
+      g.addColorStop(0.55, `hsla(${goldHue}, 48%, 62%, 0.10)`);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      bufCtx.fillStyle = g;
+      bufCtx.beginPath();
+      bufCtx.arc(fx, fy, fr, 0, Math.PI * 2);
+      bufCtx.fill();
+    }
+    bufCtx.restore();
+  }
+
+  // 42. Melting Neon Liquid Drips hanging & dripping from top edge (bLiquidDrip=1)
+  if (p.liquidDrip && match('bLiquidDrip')) {
+    const spd = p.particleSpeed || 1.0;
+    const cols = 18;
+    if (milkDrips.length !== cols) {
+      milkDrips = Array.from({ length: cols }, (_, i) => ({
+        phase: i * 0.9 + Math.random() * 2,
+        speed: 0.55 + Math.random() * 0.85,
+        dropY: Math.random(),
+        len: 0.10 + Math.random() * 0.22
+      }));
+    }
+    const slotW = bw / cols;
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    const topG = bufCtx.createLinearGradient(0, 0, 0, bh * 0.42);
+    topG.addColorStop(0, `hsla(${goldHue}, 98%, 68%, 0.72)`);
+    topG.addColorStop(0.55, `hsla(${moodHue}, 96%, 56%, 0.52)`);
+    topG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    bufCtx.fillStyle = topG;
+    bufCtx.beginPath();
+    bufCtx.moveTo(0, 0);
+    for (let i = 0; i <= cols; i++) {
+      const d = milkDrips[i % cols];
+      const x = i * slotW;
+      const stretch = d.len * bh + Math.sin(t * d.speed * spd + d.phase) * (bh * 0.08) + bass * (bh * 0.09);
+      const nextD = milkDrips[(i + 1) % cols];
+      const nextStretch = nextD.len * bh + Math.sin(t * nextD.speed * spd + nextD.phase) * (bh * 0.08) + bass * (bh * 0.09);
+      if (i === 0) bufCtx.lineTo(x, stretch);
+      else {
+        const prevX = (i - 1) * slotW;
+        bufCtx.quadraticCurveTo(prevX + slotW * 0.5, Math.max(stretch, nextStretch) * 1.12, x, stretch);
+      }
+    }
+    bufCtx.lineTo(bw, 0);
+    bufCtx.closePath();
+    bufCtx.fill();
+
+    // Falling detached glowing liquid droplets
+    for (let i = 0; i < cols; i += 2) {
+      const d = milkDrips[i];
+      d.dropY += (0.0045 + d.speed * 0.004) * spd;
+      if (d.dropY > 1.05) d.dropY = 0.08;
+      const dx = (i + 0.5) * slotW;
+      const dy = d.dropY * bh;
+      const dr = 2.4 + (1 - d.dropY) * 2.2;
+      bufCtx.fillStyle = `hsla(${i % 4 === 0 ? goldHue : moodHue}, 100%, 74%, ${(0.85 * (1 - d.dropY * 0.6)).toFixed(2)})`;
+      bufCtx.beginPath();
+      bufCtx.ellipse(dx, dy, dr * 0.85, dr * 1.45, 0, 0, Math.PI * 2);
+      bufCtx.fill();
+    }
+    bufCtx.restore();
+  }
+
+  // 43. Sloshing Glowing Molten / Ocean Liquid Surface Wave (bLiquidWave=1)
+  if (p.liquidWave && match('bLiquidWave')) {
+    const spd = p.particleSpeed || 1.0;
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    for (let layer = 0; layer < 3; layer++) {
+      const yBase = bh * (0.74 + layer * 0.075);
+      const amp = bh * (0.045 + bass * 0.045) * (1 - layer * 0.18);
+      const h = (layer % 2 === 0 ? moodHue : goldHue) + layer * 16;
+      const g = bufCtx.createLinearGradient(0, yBase - amp, 0, bh);
+      g.addColorStop(0, `hsla(${h % 360}, 96%, 68%, ${(0.42 - layer * 0.08).toFixed(2)})`);
+      g.addColorStop(1, `hsla(${(h + 25) % 360}, 90%, 38%, 0.08)`);
+      bufCtx.fillStyle = g;
+      bufCtx.beginPath();
+      bufCtx.moveTo(0, bh);
+      for (let s = 0; s <= 36; s++) {
+        const f = s / 36;
+        const x = f * bw;
+        const y = yBase + Math.sin(f * Math.PI * (3 + layer) + t * (1.8 + layer * 0.5) * spd) * amp
+          + Math.cos(f * Math.PI * 7 - t * 2.4 * spd + layer) * (amp * 0.35);
+        bufCtx.lineTo(x, y);
+      }
+      bufCtx.lineTo(bw, bh);
+      bufCtx.closePath();
+      bufCtx.fill();
+
+      // Bright liquid surface foam highlight rim
+      bufCtx.strokeStyle = `hsla(${h % 360}, 100%, 82%, ${(0.62 - layer * 0.14).toFixed(2)})`;
+      bufCtx.lineWidth = 1.4;
+      bufCtx.stroke();
+    }
+    bufCtx.restore();
+  }
 }
 
-function drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, bass, mid, treble, t, kick) {
+function drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, bass, mid, treble, t, kick, onlyType = null) {
   const goldHue = pal.primaryHue;
   const moodHue = pal.secondaryHue;
   const spd = p.particleSpeed || 1.0;
   const types = new Set(p.particles || []);
   if (p.sparkCount > 0) types.add('sparks');
   if (p.featherCount > 0) types.add('feathers');
+  const match = (k) => !onlyType || onlyType === k;
 
   // 1. Sparks (outward radial)
-  if (types.has('sparks')) {
+  if (types.has('sparks') && match('sparks')) {
     const cnt = p.sparkCount || p.particleCount || 26;
     drawMilkSparks(bufCtx, bw, bh, cx, cy, unit, pal.rgb, { ...p, sparkCount: cnt, sparkSpeed: (p.sparkSpeed || 1.0) * spd }, bass + kick * 0.85, treble, t);
   }
 
   // 2. Embers (dreamy slow-rising golden & moonlit ash — NEVER jerky)
-  if (types.has('embers')) {
+  if (types.has('embers') && match('embers')) {
     const cnt = p.particleCount || 36;
     while (seraphEmbers.length < cnt) seraphEmbers.push(spawnSeraphEmber(true));
     if (seraphEmbers.length > cnt) seraphEmbers.length = cnt;
@@ -2197,7 +3537,7 @@ function drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, 
   }
 
   // 3. Feathers (curved luminous feathers drifting off sides/wings)
-  if (types.has('feathers')) {
+  if (types.has('feathers') && match('feathers')) {
     const cnt = p.featherCount || p.particleCount || 16;
     while (milkFeathers.length < cnt) milkFeathers.push(spawnMilkFeather(false));
     if (milkFeathers.length > cnt) milkFeathers.length = cnt;
@@ -2237,7 +3577,7 @@ function drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, 
   }
 
   // 4. Petals (swirling sakura / autumn petals drifting diagonally)
-  if (types.has('petals')) {
+  if (types.has('petals') && match('petals')) {
     const cnt = p.particleCount || 24;
     while (milkPetals.length < cnt) milkPetals.push(spawnMilkPetal(true));
     if (milkPetals.length > cnt) milkPetals.length = cnt;
@@ -2272,7 +3612,7 @@ function drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, 
   }
 
   // 5. Snow / Winter Stardust
-  if (types.has('snow')) {
+  if (types.has('snow') && match('snow')) {
     const cnt = p.particleCount || 42;
     while (milkSnow.length < cnt) milkSnow.push(spawnMilkSnow(true));
     if (milkSnow.length > cnt) milkSnow.length = cnt;
@@ -2297,7 +3637,7 @@ function drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, 
   }
 
   // 6. Neon Rain Streaks
-  if (types.has('rain')) {
+  if (types.has('rain') && match('rain')) {
     const cnt = p.particleCount || 36;
     while (milkRain.length < cnt) milkRain.push(spawnMilkRain(true));
     if (milkRain.length > cnt) milkRain.length = cnt;
@@ -2322,17 +3662,17 @@ function drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, 
   }
 
   // 7. Orbiting Fireflies
-  if (types.has('fireflies')) {
+  if (types.has('fireflies') && match('fireflies')) {
     drawWarpFireflies(bufCtx, bw, bh, imgX / bw, imgY / bh, p.imageScale * 1.15, kick * 0.5, 0.85, true, goldHue);
   }
 
   // 8. 3D Crystal Shards
-  if (types.has('shards')) {
+  if (types.has('shards') && match('shards')) {
     drawWarpShards(bufCtx, bw, bh, cx, cy, bass, kick * 0.7, 0.85, true, moodHue);
   }
 
   // 9. Translucent Rising Bokeh Bubbles
-  if (types.has('bubbles')) {
+  if (types.has('bubbles') && match('bubbles')) {
     const cnt = p.particleCount || 18;
     while (milkBubbles.length < cnt) milkBubbles.push(spawnMilkBubble(true));
     if (milkBubbles.length > cnt) milkBubbles.length = cnt;
@@ -2360,6 +3700,102 @@ function drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, 
     }
     bufCtx.restore();
   }
+
+  // 10. Animated Flapping Luminous Butterflies
+  if (types.has('butterflies') && match('butterflies')) {
+    const cnt = Math.min(24, p.particleCount || 12);
+    while (milkButterflies.length < cnt) milkButterflies.push(spawnMilkButterfly(true));
+    if (milkButterflies.length > cnt) milkButterflies.length = cnt;
+
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < milkButterflies.length; i++) {
+      const bf = milkButterflies[i];
+      bf.flapPhase += bf.flapSpeed * spd * (0.9 + treble * 0.5);
+      bf.x += bf.vx * spd;
+      bf.y += (bf.vy + Math.sin(bf.flapPhase * 0.4) * 0.002) * spd;
+      if (bf.x < -0.14 || bf.x > 1.14 || bf.y < -0.1 || bf.y > 1.1) { milkButterflies[i] = spawnMilkButterfly(false); continue; }
+      const bx = bf.x * bw, by = bf.y * bh;
+      const flap = 0.25 + 0.75 * Math.abs(Math.sin(bf.flapPhase));
+      const s = bf.size * (unit / 230);
+      const h = (goldHue + bf.hueOff + 360) % 360;
+
+      bufCtx.save();
+      bufCtx.translate(bx, by);
+      bufCtx.rotate(Math.atan2(bf.vy, bf.vx) + Math.PI / 2);
+      bufCtx.fillStyle = `hsla(${h}, 96%, 72%, 0.80)`;
+      for (const dir of [-1, 1]) {
+        bufCtx.beginPath();
+        bufCtx.ellipse(dir * s * 0.55 * flap, -s * 0.22, s * 0.65 * flap, s * 0.45, dir * 0.35, 0, Math.PI * 2);
+        bufCtx.fill();
+        bufCtx.beginPath();
+        bufCtx.ellipse(dir * s * 0.42 * flap, s * 0.32, s * 0.45 * flap, s * 0.34, -dir * 0.3, 0, Math.PI * 2);
+        bufCtx.fill();
+      }
+      bufCtx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      bufCtx.fillRect(-0.7, -s * 0.4, 1.4, s * 0.8);
+      bufCtx.restore();
+    }
+    bufCtx.restore();
+  }
+
+  // 11. Floating Musical Notes (♪ ♫)
+  if (types.has('notes') && match('notes')) {
+    const cnt = Math.min(26, p.particleCount || 14);
+    while (milkNotes.length < cnt) milkNotes.push(spawnMilkNote(true));
+    if (milkNotes.length > cnt) milkNotes.length = cnt;
+
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.textAlign = 'center';
+    for (let i = 0; i < milkNotes.length; i++) {
+      const nt = milkNotes[i];
+      nt.phase += 0.03 * spd;
+      nt.x += Math.sin(nt.phase) * 0.0012 * spd;
+      nt.y -= nt.vy * spd * (0.85 + mid * 0.45);
+      if (nt.y < -0.08) { milkNotes[i] = spawnMilkNote(false); continue; }
+      const nx = nt.x * bw, ny = nt.y * bh;
+      const fade = Math.sin(Math.max(0, Math.min(1, nt.y)) * Math.PI);
+      const h = (moodHue + nt.hueOff + 360) % 360;
+      bufCtx.font = `bold ${Math.round(nt.size * (unit / 230))}px sans-serif`;
+      bufCtx.fillStyle = `hsla(${h}, 94%, 78%, ${(fade * 0.82).toFixed(2)})`;
+      bufCtx.fillText(nt.glyph, nx, ny);
+    }
+    bufCtx.restore();
+  }
+
+  // 12. Shooting Comets / Meteors
+  if (types.has('comet') && match('comet')) {
+    const maxC = Math.max(2, Math.min(8, Math.round((p.particleCount || 18) / 6)));
+    if (milkComets.length < maxC && Math.random() < 0.05 + kick * 0.08) {
+      milkComets.push(spawnMilkComet());
+    }
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.lineCap = 'round';
+    for (let i = milkComets.length - 1; i >= 0; i--) {
+      const cm = milkComets[i];
+      cm.x += cm.vx * spd;
+      cm.y += cm.vy * spd;
+      cm.life -= 0.014 * spd;
+      if (cm.life <= 0 || cm.x < -0.25 || cm.y > 1.25) { milkComets.splice(i, 1); continue; }
+      const x1 = cm.x * bw, y1 = cm.y * bh;
+      const x0 = x1 - cm.vx * bw * (cm.len / 12);
+      const y0 = y1 - cm.vy * bh * (cm.len / 12);
+      const h = (goldHue + cm.hueOff + 360) % 360;
+      const g = bufCtx.createLinearGradient(x1, y1, x0, y0);
+      g.addColorStop(0, `rgba(255, 255, 255, ${(cm.life * 0.95).toFixed(2)})`);
+      g.addColorStop(0.35, `hsla(${h}, 98%, 72%, ${(cm.life * 0.7).toFixed(2)})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      bufCtx.strokeStyle = g;
+      bufCtx.lineWidth = 2.0;
+      bufCtx.beginPath();
+      bufCtx.moveTo(x1, y1);
+      bufCtx.lineTo(x0, y0);
+      bufCtx.stroke();
+    }
+    bufCtx.restore();
+  }
 }
 
 function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, rawP, imageEl, freqData, timeData, bass, mid, treble, t, kick = 0, corsSilent = true, hueShift = 0) {
@@ -2384,13 +3820,49 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, rawP, imageEl
   if (fb === 'mist') {
     bufCtx.globalAlpha = 0.78;
     bufCtx.drawImage(prev, 0, -0.7);
-  } else if (fb === 'swirl') {
-    const z = Math.max(1.012, p.zoom) + kick * 0.032;
+  } else if (fb === 'swirl' || fb === 'vortex') {
+    const z = Math.max(1.012, p.zoom) + kick * (fb === 'vortex' ? 0.048 : 0.032);
+    const spin = (p.rot || (fb === 'vortex' ? 0.028 : 0.012)) + mid * (fb === 'vortex' ? 0.018 : 0.008);
     bufCtx.translate(cx, cy);
-    bufCtx.rotate((p.rot || 0.012) + mid * 0.008);
+    bufCtx.rotate(spin);
+    bufCtx.scale(z, z);
+    bufCtx.globalAlpha = Math.min(0.86, Math.max(0.70, p.decay * 0.90));
+    bufCtx.drawImage(prev, -cx, -cy);
+  } else if (fb === 'kaleido') {
+    const z = 1.022 + kick * 0.035;
+    bufCtx.translate(cx, cy);
+    bufCtx.rotate(Math.sin(t * 0.7) * 0.018);
     bufCtx.scale(z, z);
     bufCtx.globalAlpha = Math.min(0.84, Math.max(0.70, p.decay * 0.90));
     bufCtx.drawImage(prev, -cx, -cy);
+  } else if (fb === 'ripple') {
+    const z = 1.0 + Math.sin(t * 2.2) * 0.025 + kick * 0.03;
+    bufCtx.translate(cx, cy);
+    bufCtx.scale(z, z);
+    bufCtx.globalAlpha = 0.80;
+    bufCtx.drawImage(prev, -cx, -cy);
+  } else if (fb === 'melt') {
+    // True MilkDrop Liquid Melt / Dripping downward vertical ribbon displacement!
+    const strips = 24;
+    const sw = bw / strips;
+    bufCtx.globalAlpha = Math.min(0.86, Math.max(0.74, p.decay * 0.92));
+    for (let i = 0; i < strips; i++) {
+      const sx = i * sw;
+      const drip = 1.2 + (Math.sin(i * 0.72 + t * 2.2) * 0.5 + 0.5) * (2.6 + bass * 3.8);
+      const sway = Math.sin(t * 1.8 + i * 0.55) * 0.45;
+      bufCtx.drawImage(prev, sx, 0, sw + 0.6, bh, sx + sway, drip, sw + 0.6, bh);
+    }
+  } else if (fb === 'liquid') {
+    // True Liquid Wave horizontal + vertical fluid glass displacement!
+    const bands = 22;
+    const sh = bh / bands;
+    bufCtx.globalAlpha = Math.min(0.84, Math.max(0.72, p.decay * 0.90));
+    for (let i = 0; i < bands; i++) {
+      const sy = i * sh;
+      const waveX = Math.sin(i * 0.55 + t * 3.2) * (2.2 + mid * 3.6 + kick * 2.2);
+      const waveY = Math.cos(i * 0.42 - t * 2.4) * 0.9;
+      bufCtx.drawImage(prev, 0, sy, bw, sh + 0.6, waveX, sy + waveY, bw, sh + 0.6);
+    }
   } else if (fb === 'tunnel') {
     const tx = cx + Math.sin(t * 0.55) * bw * 0.14;
     const ty = cy + Math.cos(t * 0.42) * bh * 0.08;
@@ -2449,19 +3921,8 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, rawP, imageEl
   const imgY = cy + offY;
   const footY = imgY + drawH * 0.485;
 
-  // 3. Modular Stage & Atmosphere Layers behind the subject
-  drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW, drawH, unit, p, pal, freqData, timeData, bass, mid, treble, t, kick, corsSilent);
-
-  // 3b. Optional classic MilkDrop shapes & waves layered behind subject (bIncludeMilkWaves=1)
-  if (p.includeMilkWaves) {
-    drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, t, corsSilent, hueShift);
-  }
-
-  // 4. Modular Particle Systems
-  drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, bass, mid, treble, t, kick);
-
-  // 5. Render custom artwork (with optional mirror-lake reflection, tint, shockwave echo & blend mode)
-  if (imageEl && nw > 0 && nh > 0) {
+  const drawSubjectArtwork = () => {
+    if (!(imageEl && nw > 0 && nh > 0)) return;
     let spriteSource = imageEl;
     if (p.tintImage) {
       const tw = Math.max(32, Math.round(drawW));
@@ -2484,7 +3945,6 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, rawP, imageEl
       spriteSource = milkTintCanvas;
     }
 
-    // Mirror-lake inverted reflection directly beneath feet
     if (p.mirrorFloor) {
       bufCtx.save();
       bufCtx.translate(imgX, footY);
@@ -2499,7 +3959,6 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, rawP, imageEl
     const isNormalBlend = p.imageBlend === 'normal' || p.imageBlend === 'source-over';
     const blendOp = isNormalBlend ? 'source-over' : (p.imageBlend === 'lighten' ? 'lighten' : 'screen');
 
-    // Optional shockwave echo on heavy kicks
     if (p.imageBeat && beatAmt > 0.08 && kick > 0.24) {
       const echoScale = 1.06 + kick * 0.14;
       const ew = drawW * echoScale;
@@ -2513,7 +3972,6 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, rawP, imageEl
       bufCtx.restore();
     }
 
-    // Crisp foreground subject
     bufCtx.save();
     bufCtx.translate(imgX, imgY);
     bufCtx.rotate(rotAng);
@@ -2530,10 +3988,91 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, rawP, imageEl
     }
     bufCtx.drawImage(spriteSource, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
     bufCtx.restore();
-  }
+  };
 
-  // 6. Optional Retro CRT Scanlines + Soft Vignette post-pass (bScanlines=1)
-  if (p.scanlines) {
+  const drawCustomTextLayer = () => {
+    if (!p.text) return;
+    const phrases = p.text.split('|').map((s) => s.trim()).filter(Boolean);
+    if (phrases.length === 0) return;
+
+    const cycleSec = 5.5;
+    const phraseIdx = Math.floor(t / cycleSec) % phrases.length;
+    const localPhase = (t % cycleSec) / cycleSec;
+    let displayStr = phrases[phraseIdx];
+    const anim = p.textAnim || 'float';
+    const style = p.textStyle || 'neon';
+
+    if (anim === 'typewriter') {
+      const chars = Math.max(1, Math.min(displayStr.length, Math.floor(localPhase * displayStr.length * 1.65)));
+      displayStr = displayStr.slice(0, chars);
+    }
+
+    const basePx = Math.max(11, Math.round(unit * 0.115 * (p.textSize || 1.0)));
+    let tx = cx;
+    let ty = bh * (p.textY ?? 0.34);
+    let alpha = 0.92;
+    let scale = 1.0;
+
+    if (anim === 'fade') {
+      alpha = Math.sin(Math.min(1, localPhase) * Math.PI);
+      alpha = Math.pow(Math.max(0, alpha), 0.55);
+      ty -= localPhase * 8;
+    } else if (anim === 'float') {
+      ty += Math.sin(t * 1.6) * (unit * 0.028);
+      tx += Math.cos(t * 0.9) * (unit * 0.018);
+      scale = 1 + kick * 0.06;
+    } else if (anim === 'marquee') {
+      const span = bw + displayStr.length * basePx * 0.65;
+      tx = bw + (displayStr.length * basePx * 0.3) - ((t * 44 * (p.particleSpeed || 1.0)) % span);
+    } else if (anim === 'pulse') {
+      scale = 0.94 + bass * 0.14 + kick * 0.22;
+    } else if (anim === 'glitch') {
+      if (kick > 0.36 || Math.random() < 0.08) {
+        tx += (Math.random() - 0.5) * 10;
+        ty += (Math.random() - 0.5) * 4;
+      }
+    }
+
+    bufCtx.save();
+    bufCtx.translate(tx, ty);
+    bufCtx.scale(scale, scale);
+    bufCtx.globalAlpha = Math.max(0.05, Math.min(1, alpha));
+    bufCtx.textAlign = 'center';
+    bufCtx.textBaseline = 'middle';
+    const fontWeight = style === 'retro' ? 'italic 800' : '800';
+    bufCtx.font = `${fontWeight} ${basePx}px "Segoe UI", Inter, system-ui, sans-serif`;
+
+    if (style === 'retro' || anim === 'glitch') {
+      bufCtx.globalCompositeOperation = 'screen';
+      const off = anim === 'glitch' ? (2 + kick * 4) : 2.2;
+      bufCtx.fillStyle = `hsla(${pal.secondaryHue}, 100%, 62%, 0.75)`;
+      bufCtx.fillText(displayStr, -off, 0);
+      bufCtx.fillStyle = `hsla(${pal.primaryHue}, 100%, 64%, 0.75)`;
+      bufCtx.fillText(displayStr, off, 0);
+      bufCtx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      bufCtx.fillText(displayStr, 0, 0);
+    } else if (style === 'outline') {
+      bufCtx.globalCompositeOperation = 'screen';
+      bufCtx.strokeStyle = `hsla(${pal.primaryHue}, 98%, 74%, 0.92)`;
+      bufCtx.lineWidth = Math.max(1.2, basePx * 0.06);
+      bufCtx.strokeText(displayStr, 0, 0);
+    } else if (style === 'solid') {
+      bufCtx.globalCompositeOperation = 'source-over';
+      bufCtx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      bufCtx.fillText(displayStr, 0, 0);
+    } else {
+      // 'neon' glow
+      bufCtx.globalCompositeOperation = 'screen';
+      bufCtx.shadowColor = `hsla(${pal.primaryHue}, 100%, 64%, 0.95)`;
+      bufCtx.shadowBlur = Math.max(6, basePx * (0.45 + kick * 0.35));
+      bufCtx.fillStyle = `hsla(${pal.primaryHue}, 95%, 86%, 0.96)`;
+      bufCtx.fillText(displayStr, 0, 0);
+    }
+    bufCtx.restore();
+  };
+
+  const drawScanlinesPass = () => {
+    if (!p.scanlines) return;
     bufCtx.save();
     bufCtx.globalCompositeOperation = 'source-over';
     bufCtx.fillStyle = 'rgba(0, 0, 0, 0.24)';
@@ -2546,6 +4085,195 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, rawP, imageEl
     bufCtx.fillStyle = vig;
     bufCtx.fillRect(0, 0, bw, bh);
     bufCtx.restore();
+  };
+
+  const drawPostEffects = () => {
+    // Live Symmetry / Butterfly Mirror / Kaleidoscope Mandala Transform (sSymmetry=)
+    const sym = p.symmetry || 'none';
+    if (sym !== 'none') {
+      if (!milkFxCanvas) {
+        milkFxCanvas = document.createElement('canvas');
+        milkFxCtx = milkFxCanvas.getContext('2d');
+      }
+      if (milkFxCanvas.width !== bw || milkFxCanvas.height !== bh) {
+        milkFxCanvas.width = bw;
+        milkFxCanvas.height = bh;
+      }
+      milkFxCtx.globalCompositeOperation = 'source-over';
+      milkFxCtx.clearRect(0, 0, bw, bh);
+      milkFxCtx.drawImage(buf, 0, 0);
+
+      bufCtx.save();
+      bufCtx.globalCompositeOperation = 'source-over';
+      if (sym === 'mirrorx' || sym === 'quad') {
+        // Mirror left half cleanly onto right half (Butterfly symmetry!)
+        bufCtx.save();
+        bufCtx.translate(bw, 0);
+        bufCtx.scale(-1, 1);
+        bufCtx.drawImage(milkFxCanvas, 0, 0, bw * 0.5, bh, 0, 0, bw * 0.5, bh);
+        bufCtx.restore();
+      }
+      if (sym === 'mirrory' || sym === 'quad') {
+        // Snapshot after X mirror when quad
+        if (sym === 'quad') {
+          milkFxCtx.clearRect(0, 0, bw, bh);
+          milkFxCtx.drawImage(buf, 0, 0);
+        }
+        bufCtx.save();
+        bufCtx.translate(0, bh);
+        bufCtx.scale(1, -1);
+        bufCtx.drawImage(milkFxCanvas, 0, 0, bw, bh * 0.5, 0, 0, bw, bh * 0.5);
+        bufCtx.restore();
+      }
+      if (sym === 'kaleido6' || sym === 'kaleido8') {
+        const folds = sym === 'kaleido8' ? 8 : 6;
+        const wedge = (Math.PI * 2) / folds;
+        const maxR = Math.hypot(bw, bh);
+        bufCtx.fillStyle = bgFill;
+        bufCtx.fillRect(0, 0, bw, bh);
+        for (let k = 0; k < folds; k++) {
+          bufCtx.save();
+          bufCtx.translate(cx, cy);
+          bufCtx.rotate(k * wedge);
+          if (k % 2 === 1) bufCtx.scale(-1, 1);
+          bufCtx.beginPath();
+          bufCtx.moveTo(0, 0);
+          bufCtx.arc(0, 0, maxR, -wedge * 0.52, wedge * 0.52);
+          bufCtx.closePath();
+          bufCtx.clip();
+          bufCtx.drawImage(milkFxCanvas, -cx, -cy);
+          bufCtx.restore();
+        }
+      }
+      bufCtx.restore();
+    }
+
+    // Soft MilkDrop Optical Bloom (bBloom=1)
+    if (p.bloom) {
+      if (!milkFxCanvas) {
+        milkFxCanvas = document.createElement('canvas');
+        milkFxCtx = milkFxCanvas.getContext('2d');
+      }
+      if (milkFxCanvas.width !== bw || milkFxCanvas.height !== bh) {
+        milkFxCanvas.width = bw;
+        milkFxCanvas.height = bh;
+      }
+      milkFxCtx.clearRect(0, 0, bw, bh);
+      milkFxCtx.drawImage(buf, 0, 0);
+      bufCtx.save();
+      bufCtx.globalCompositeOperation = 'screen';
+      bufCtx.globalAlpha = 0.28 + kick * 0.16;
+      bufCtx.filter = 'blur(5px)';
+      bufCtx.drawImage(milkFxCanvas, 0, 0);
+      bufCtx.filter = 'none';
+      bufCtx.restore();
+    }
+
+    // RGB Chromatic Aberration Glitch on kicks (bChromatic=1)
+    if (p.chromatic && (kick > 0.15 || bass > 0.35)) {
+      if (!milkFxCanvas) {
+        milkFxCanvas = document.createElement('canvas');
+        milkFxCtx = milkFxCanvas.getContext('2d');
+      }
+      if (milkFxCanvas.width !== bw || milkFxCanvas.height !== bh) {
+        milkFxCanvas.width = bw;
+        milkFxCanvas.height = bh;
+      }
+      milkFxCtx.clearRect(0, 0, bw, bh);
+      milkFxCtx.drawImage(buf, 0, 0);
+      const shift = Math.max(1.5, (kick * 4.5 + bass * 1.6) * (bw / 320));
+      bufCtx.save();
+      bufCtx.globalCompositeOperation = 'screen';
+      bufCtx.globalAlpha = 0.22 + kick * 0.18;
+      bufCtx.drawImage(milkFxCanvas, shift, 0);
+      bufCtx.drawImage(milkFxCanvas, -shift, 0);
+      bufCtx.restore();
+    }
+
+    // Retro Pixelate / Mosaic Filter (bPixelate=1)
+    if (p.pixelate) {
+      if (!milkFxCanvas) {
+        milkFxCanvas = document.createElement('canvas');
+        milkFxCtx = milkFxCanvas.getContext('2d');
+      }
+      if (milkFxCanvas.width !== bw || milkFxCanvas.height !== bh) {
+        milkFxCanvas.width = bw;
+        milkFxCanvas.height = bh;
+      }
+      const pw = Math.max(36, Math.round(bw / 5));
+      const ph = Math.max(18, Math.round(bh / 5));
+      milkFxCtx.clearRect(0, 0, bw, bh);
+      milkFxCtx.imageSmoothingEnabled = false;
+      milkFxCtx.drawImage(buf, 0, 0, pw, ph);
+      bufCtx.save();
+      bufCtx.globalCompositeOperation = 'source-over';
+      bufCtx.imageSmoothingEnabled = false;
+      bufCtx.clearRect(0, 0, bw, bh);
+      bufCtx.drawImage(milkFxCanvas, 0, 0, pw, ph, 0, 0, bw, bh);
+      bufCtx.restore();
+    }
+
+    // VJ Beat Solarize / Color Invert Pulse on strong kicks (bSolarize=1)
+    if (p.solarize && kick > 0.48) {
+      bufCtx.save();
+      bufCtx.globalCompositeOperation = 'difference';
+      bufCtx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.82, (kick - 0.42) * 1.5).toFixed(2)})`;
+      bufCtx.fillRect(0, 0, bw, bh);
+      bufCtx.restore();
+    }
+  };
+
+  // 3-6. Render in custom z-order (sLayerOrder=back,...,front) or classic default order
+  if (p.layerOrder && p.layerOrder.length > 0) {
+    const drawn = new Set();
+    const renderItem = (rawId) => {
+      const id = rawId === 'image' ? 'custom_image' : rawId;
+      if (drawn.has(id)) return;
+      drawn.add(id);
+      if (id === 'custom_image') {
+        drawSubjectArtwork();
+      } else if (id === 'custom_text' || id === 'text') {
+        drawCustomTextLayer();
+      } else if (id === 'bScanlines') {
+        drawScanlinesPass();
+      } else if (id === 'bIncludeMilkWaves') {
+        if (p.includeMilkWaves) drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, t, corsSilent, hueShift);
+      } else if (id.startsWith('p:')) {
+        drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, bass, mid, treble, t, kick, id.slice(2));
+      } else if (['sparks', 'embers', 'feathers', 'petals', 'snow', 'rain', 'fireflies', 'shards', 'bubbles', 'butterflies', 'notes', 'comet'].includes(id)) {
+        drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, bass, mid, treble, t, kick, id);
+      } else {
+        drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW, drawH, unit, p, pal, freqData, timeData, bass, mid, treble, t, kick, corsSilent, id);
+      }
+    };
+
+    p.layerOrder.forEach(renderItem);
+
+    // Draw any active items omitted from sLayerOrder so nothing disappears silently
+    const fallbackOrder = [
+      'bNebula', 'bPlasma', 'bCaustics', 'bGalaxy', 'bHorizon', 'bStarfield', 'bWormhole', 'bTunnelRings',
+      'bInfinityMirror', 'bBlackHole', 'bRetroSun', 'bRetroMountains', 'bMatrix', 'bRunway',
+      'bFlowField', 'bPlexus', 'bMagField', 'bAttractor', 'bImageRays', 'bLasers',
+      'bGoldenSpiral', 'bMandala', 'bSacredGeo', 'bMagicCircle', 'bHalo', 'bButterfly', 'bSpirograph',
+      'bTesseract', 'bFractal', 'bMetaballs', 'bFlame', 'bDNAHelix', 'bOrbitOrbs', 'bRingEq',
+      'bImageAurora', 'bWingSilk', 'bShockwave', 'bFireworks', 'bTesla', 'bLightning',
+      'bFootRipple', 'bRetroWave', 'bRetroBars', 'bIncludeMilkWaves', 'bLiquidDrip', 'bLiquidWave', 'bFog',
+      'p:sparks', 'p:embers', 'p:feathers', 'p:petals', 'p:snow', 'p:rain', 'p:fireflies', 'p:shards',
+      'p:bubbles', 'p:butterflies', 'p:notes', 'p:comet',
+      'custom_image', 'custom_text', 'bScanlines'
+    ];
+    fallbackOrder.forEach(renderItem);
+    drawPostEffects();
+  } else {
+    drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW, drawH, unit, p, pal, freqData, timeData, bass, mid, treble, t, kick, corsSilent);
+    if (p.includeMilkWaves) {
+      drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, t, corsSilent, hueShift);
+    }
+    drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, bass, mid, treble, t, kick);
+    drawSubjectArtwork();
+    drawCustomTextLayer();
+    drawPostEffects();
+    drawScanlinesPass();
   }
 }
 
