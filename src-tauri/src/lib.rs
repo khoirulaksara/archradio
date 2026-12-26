@@ -5,10 +5,15 @@ mod fetch;
 mod transform;
 pub mod smtc;
 pub mod recorder;
+pub mod appbar;
+pub mod presets;
 
 
 use tauri::{
-    menu::{Menu, IconMenuItem, IconMenuItemBuilder},
+    menu::{
+        CheckMenuItemBuilder, IconMenuItem, IconMenuItemBuilder, Menu, MenuItemBuilder,
+        PredefinedMenuItem, SubmenuBuilder,
+    },
     tray::TrayIconBuilder,
     Emitter, Manager,
 };
@@ -130,12 +135,18 @@ fn update_tray_tooltip(app: tauri::AppHandle, title: String) {
     }
 }
 
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc, Mutex,
+};
 
 struct AppState {
     last_normal_pos: Mutex<Option<tauri::PhysicalPosition<i32>>>,
     is_aot_enabled: Mutex<bool>,
     tray_menu: Mutex<Option<Menu<tauri::Wry>>>,
+    last_picker_open: Mutex<Option<std::time::Instant>>,
+    last_picker_hide: Mutex<Option<std::time::Instant>>,
+    mode_seq: Arc<AtomicU64>,
 }
 
 
@@ -158,86 +169,239 @@ fn apply_native_glass(window: &tauri::WebviewWindow, radius: f64) {
     let _ = (window, radius);
 }
 
-fn position_island_window(window: &tauri::WebviewWindow, mode: &str) {
-    if let Ok(Some(monitor)) = window.primary_monitor() {
-        let work_area = monitor.work_area();
-        let scale_factor = monitor.scale_factor();
+fn apply_exact_bounds_on_main(
+    window: &tauri::WebviewWindow,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    always_on_top: bool,
+    skip_taskbar: bool,
+    glass_radius: f64,
+) {
+    let _ = window.unmaximize();
+    let _ = window.unminimize();
+    let _ = window.set_min_size::<tauri::PhysicalSize<u32>>(None);
+    let _ = window.set_max_size::<tauri::PhysicalSize<u32>>(None);
+    let _ = window.set_decorations(false);
+    let _ = window.set_shadow(false);
+    let _ = window.set_skip_taskbar(skip_taskbar);
+    let _ = window.set_always_on_top(always_on_top);
+    let _ = window.set_size(tauri::PhysicalSize::new(w, h));
+    let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+    appbar::force_window_bounds(window, x, y, w as i32, h as i32, always_on_top);
+    // Call set_size once more after SetWindowPos so wry/WebView2 controller updates its bounds cleanly
+    let _ = window.set_size(tauri::PhysicalSize::new(w, h));
+    apply_native_glass(window, glass_radius);
+}
 
-        let (logical_w, logical_h, top_offset, radius) = match mode {
-            "expanded" => (360.0, 152.0, 8.0, 28.0),
-            "peek" => (252.0, 40.0, 6.0, 20.0),
-            _ => {
-                // "idle": macOS uses floating pill below Menu Bar; Windows uses ultra-slim top lip at y=0
-                #[cfg(target_os = "macos")]
-                { (252.0, 40.0, 8.0, 20.0) }
-                #[cfg(not(target_os = "macos"))]
-                { (136.0, 9.0, 0.0, 10.0) }
+fn schedule_bounds_verify(
+    window: tauri::WebviewWindow,
+    seq_counter: Arc<AtomicU64>,
+    expected_seq: u64,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    always_on_top: bool,
+    skip_taskbar: bool,
+    glass_radius: f64,
+) {
+    std::thread::spawn(move || {
+        // Re-verify after Windows Explorer finishes async ABM_REMOVE work-area broadcasts
+        for delay_ms in [80u64, 220u64] {
+            std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+            if seq_counter.load(Ordering::SeqCst) != expected_seq {
+                return;
             }
+            let win_c = window.clone();
+            let seq_c = seq_counter.clone();
+            let _ = window.run_on_main_thread(move || {
+                if seq_c.load(Ordering::SeqCst) != expected_seq {
+                    return;
+                }
+                let needs_fix = match win_c.outer_size() {
+                    Ok(sz) => {
+                        (sz.width as i32 - w as i32).abs() > 2
+                            || (sz.height as i32 - h as i32).abs() > 2
+                    }
+                    Err(_) => true,
+                };
+                if needs_fix {
+                    apply_exact_bounds_on_main(
+                        &win_c,
+                        x,
+                        y,
+                        w,
+                        h,
+                        always_on_top,
+                        skip_taskbar,
+                        glass_radius,
+                    );
+                }
+            });
+        }
+    });
+}
+
+fn compute_island_bounds(window: &tauri::WebviewWindow, mode: &str) -> Option<(i32, i32, u32, u32, f64)> {
+    let monitor = window.primary_monitor().ok().flatten()?;
+    let scale_factor = monitor.scale_factor();
+    #[cfg(target_os = "macos")]
+    let (area_x, area_y, area_w) = {
+        let wa = monitor.work_area();
+        (wa.position.x, wa.position.y, wa.size.width as i32)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let (area_x, area_y, area_w) = {
+        let pos = monitor.position();
+        let size = monitor.size();
+        (pos.x, pos.y, size.width as i32)
+    };
+
+    let (logical_w, logical_h, radius) = match mode {
+        "expanded" => (360.0, 152.0, 26.0),
+        "peek" => (252.0, 40.0, 20.0),
+        _ => {
+            #[cfg(target_os = "macos")]
+            { (252.0, 40.0, 20.0) }
+            #[cfg(not(target_os = "macos"))]
+            { (136.0, 9.0, 10.0) }
+        }
+    };
+
+    let physical_size = tauri::LogicalSize::new(logical_w, logical_h).to_physical::<u32>(scale_factor);
+    let x = area_x + ((area_w - physical_size.width as i32) / 2);
+    let y = area_y;
+    Some((x, y, physical_size.width, physical_size.height, radius))
+}
+
+fn position_island_window(window: &tauri::WebviewWindow, mode: &str) {
+    if let Some((x, y, w, h, radius)) = compute_island_bounds(window, mode) {
+        apply_exact_bounds_on_main(window, x, y, w, h, true, true, radius);
+    }
+}
+
+fn compute_normal_bounds(
+    window: &tauri::WebviewWindow,
+    saved_pos: Option<tauri::PhysicalPosition<i32>>,
+) -> (i32, i32, u32, u32) {
+    if let Ok(Some(monitor)) = window.primary_monitor() {
+        let scale = monitor.scale_factor();
+        let wa = monitor.work_area();
+        let phys = tauri::LogicalSize::new(340.0, 580.0).to_physical::<u32>(scale);
+        let cx = wa.position.x + ((wa.size.width as i32 - phys.width as i32) / 2);
+        let cy = wa.position.y + ((wa.size.height as i32 - phys.height as i32) / 2);
+        let (tx, ty) = match saved_pos {
+            Some(pos)
+                if pos.x >= wa.position.x - 100
+                    && pos.x <= wa.position.x + wa.size.width as i32 - 80
+                    && pos.y >= wa.position.y
+                    && pos.y <= wa.position.y + wa.size.height as i32 - 120 =>
+            {
+                (pos.x, pos.y)
+            }
+            _ => (cx, cy),
         };
+        (tx, ty, phys.width, phys.height)
+    } else {
+        (200, 120, 340, 580)
+    }
+}
 
-        let logical_size = tauri::LogicalSize::new(logical_w, logical_h);
-        let physical_size = logical_size.to_physical::<u32>(scale_factor);
-        let top_margin = (top_offset * scale_factor) as i32;
+fn compute_compact_bounds(window: &tauri::WebviewWindow) -> (i32, i32, u32, u32) {
+    if let Ok(Some(monitor)) = window.primary_monitor() {
+        let wa = monitor.work_area();
+        let scale = monitor.scale_factor();
+        let phys = tauri::LogicalSize::new(300.0, 66.0).to_physical::<u32>(scale);
+        let margin = (20.0 * scale) as i32;
+        let x = wa.position.x + wa.size.width as i32 - phys.width as i32 - margin;
+        let y = wa.position.y + wa.size.height as i32 - phys.height as i32 - margin;
+        (x, y, phys.width, phys.height)
+    } else {
+        (400, 400, 300, 66)
+    }
+}
 
-        let x = work_area.position.x + ((work_area.size.width as i32 - physical_size.width as i32) / 2);
-        let y = work_area.position.y + top_margin;
-
-        let _ = window.set_shadow(false);
-        let _ = window.set_size(physical_size);
-        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
-        apply_native_glass(window, radius);
+fn save_normal_pos_if_applicable(window: &tauri::WebviewWindow, state: &AppState) {
+    if let (Ok(size), Ok(scale), Ok(pos)) = (window.outer_size(), window.scale_factor(), window.outer_position()) {
+        let logical_h = size.height as f64 / scale.max(0.5);
+        let logical_w = size.width as f64 / scale.max(0.5);
+        if logical_h >= 400.0 && logical_w <= 500.0 {
+            let mut last_pos = state.last_normal_pos.lock().unwrap();
+            *last_pos = Some(pos);
+        }
     }
 }
 
 #[tauri::command]
-async fn set_widget_mode(window: tauri::WebviewWindow, state: tauri::State<'_, AppState>, enabled: bool) -> Result<(), String> {
-    if enabled {
-        // Simpan posisi lama
-        if let Ok(pos) = window.outer_position() {
-            let mut last_pos = state.last_normal_pos.lock().unwrap();
-            *last_pos = Some(pos);
-        }
+async fn set_window_mode(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, AppState>,
+    mode: String,
+    island_expanded: Option<bool>,
+    user_aot: Option<bool>,
+) -> Result<(), String> {
+    let seq = state.mode_seq.fetch_add(1, Ordering::SeqCst) + 1;
+    let seq_counter = state.mode_seq.clone();
 
-        let _ = window.set_always_on_top(true); // Widget WAJIB AOT
-        let _ = window.set_decorations(false);
-        let _ = window.set_size(tauri::LogicalSize::new(300.0, 66.0));
-        let _ = window.set_skip_taskbar(true);
-        let _ = window.set_resizable(false);
-        
-        // Position at bottom right for widget (respecting taskbar / macOS Dock & Menu Bar)
-        if let Ok(Some(monitor)) = window.primary_monitor() {
-            let work_area = monitor.work_area();
-            let scale_factor = monitor.scale_factor();
-            let window_size = tauri::LogicalSize::new(300.0, 66.0).to_physical::<u32>(scale_factor);
-            let margin = (20.0 * scale_factor) as i32;
-            
-            let x = work_area.position.x + work_area.size.width as i32 - window_size.width as i32 - margin;
-            let y = work_area.position.y + work_area.size.height as i32 - window_size.height as i32 - margin;
-            
-            let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
-        }
-        apply_native_glass(&window, 18.0);
-    } else {
-        let _ = window.set_size(tauri::LogicalSize::new(340.0, 580.0));
-        let _ = window.set_decorations(false);
-        let _ = window.set_shadow(false);
-        let _ = window.set_skip_taskbar(false);
-        let _ = window.set_resizable(false);
-
-        // Kembalikan AOT sesuai keinginan user sebelumnya
-        let user_aot_pref = *state.is_aot_enabled.lock().unwrap();
-        let _ = window.set_always_on_top(user_aot_pref); 
-        
-        // Restore position if we have it
-        let last_pos = state.last_normal_pos.lock().unwrap();
-        if let Some(pos) = *last_pos {
-            let _ = window.set_position(pos);
-        } else {
-            let _ = window.center();
-        }
-        apply_native_glass(&window, 24.0);
+    if let Some(aot_pref) = user_aot {
+        *state.is_aot_enabled.lock().unwrap() = aot_pref;
     }
+
+    if mode != "topbar" {
+        hide_picker_window(window.app_handle());
+    }
+
+    if mode != "normal" {
+        save_normal_pos_if_applicable(&window, &state);
+    }
+
+    let user_aot = *state.is_aot_enabled.lock().unwrap();
+    let saved_pos = *state.last_normal_pos.lock().unwrap();
+    let w = window.clone();
+
+    match mode.as_str() {
+        "topbar" => {
+            let _ = window.run_on_main_thread(move || {
+                let _ = appbar::register_top_appbar(&w, 36.0);
+                apply_native_glass(&w, 0.0);
+            });
+        }
+        "island" => {
+            let sub = if island_expanded.unwrap_or(false) { "expanded" } else { "idle" };
+            let _ = window.run_on_main_thread(move || {
+                appbar::unregister_top_appbar_for(&w);
+                if let Some((x, y, bw, bh, radius)) = compute_island_bounds(&w, sub) {
+                    apply_exact_bounds_on_main(&w, x, y, bw, bh, true, true, radius);
+                    schedule_bounds_verify(w, seq_counter, seq, x, y, bw, bh, true, true, radius);
+                }
+            });
+        }
+        "compact" => {
+            let _ = window.run_on_main_thread(move || {
+                appbar::unregister_top_appbar_for(&w);
+                let (x, y, bw, bh) = compute_compact_bounds(&w);
+                apply_exact_bounds_on_main(&w, x, y, bw, bh, true, true, 18.0);
+                schedule_bounds_verify(w, seq_counter, seq, x, y, bw, bh, true, true, 18.0);
+            });
+        }
+        _ => {
+            let _ = window.run_on_main_thread(move || {
+                appbar::unregister_top_appbar_for(&w);
+                let (x, y, bw, bh) = compute_normal_bounds(&w, saved_pos);
+                apply_exact_bounds_on_main(&w, x, y, bw, bh, user_aot, false, 24.0);
+                schedule_bounds_verify(w, seq_counter, seq, x, y, bw, bh, user_aot, false, 24.0);
+            });
+        }
+    }
+
     Ok(())
+}
+
+#[tauri::command]
+async fn set_widget_mode(window: tauri::WebviewWindow, state: tauri::State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    set_window_mode(window, state, if enabled { "compact".into() } else { "normal".into() }, None, None).await
 }
 
 #[tauri::command]
@@ -246,39 +410,7 @@ async fn set_island_mode(
     state: tauri::State<'_, AppState>,
     enabled: bool,
 ) -> Result<(), String> {
-    if enabled {
-        // Simpan posisi normal sebelum masuk Dynamic Island mode
-        if let Ok(pos) = window.outer_position() {
-            let mut last_pos = state.last_normal_pos.lock().unwrap();
-            *last_pos = Some(pos);
-        }
-
-        let _ = window.set_always_on_top(true);
-        let _ = window.set_decorations(false);
-        let _ = window.set_skip_taskbar(true);
-        let _ = window.set_resizable(false);
-
-        position_island_window(&window, "idle");
-    } else {
-        // Keluar dari Dynamic Island mode, kembalikan ukuran dan posisi semula
-        let _ = window.set_size(tauri::LogicalSize::new(340.0, 580.0));
-        let _ = window.set_decorations(false);
-        let _ = window.set_shadow(false);
-        let _ = window.set_skip_taskbar(false);
-        let _ = window.set_resizable(false);
-
-        let user_aot_pref = *state.is_aot_enabled.lock().unwrap();
-        let _ = window.set_always_on_top(user_aot_pref);
-
-        let last_pos = state.last_normal_pos.lock().unwrap();
-        if let Some(pos) = *last_pos {
-            let _ = window.set_position(pos);
-        } else {
-            let _ = window.center();
-        }
-        apply_native_glass(&window, 24.0);
-    }
-    Ok(())
+    set_window_mode(window, state, if enabled { "island".into() } else { "normal".into() }, None, None).await
 }
 
 #[tauri::command]
@@ -286,7 +418,10 @@ async fn set_island_expanded(
     window: tauri::WebviewWindow,
     expanded: bool,
 ) -> Result<(), String> {
-    position_island_window(&window, if expanded { "expanded" } else { "idle" });
+    let w = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        position_island_window(&w, if expanded { "expanded" } else { "idle" });
+    });
     Ok(())
 }
 
@@ -295,8 +430,111 @@ async fn set_island_state(
     window: tauri::WebviewWindow,
     mode: String,
 ) -> Result<(), String> {
-    position_island_window(&window, &mode);
+    let w = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        position_island_window(&w, &mode);
+    });
     Ok(())
+}
+
+#[tauri::command]
+async fn set_topbar_mode(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, AppState>,
+    enabled: bool,
+) -> Result<(), String> {
+    set_window_mode(window, state, if enabled { "topbar".into() } else { "normal".into() }, None, None).await
+}
+
+fn hide_picker_window(app: &tauri::AppHandle) {
+    if let Some(picker) = app.get_webview_window("picker") {
+        let _ = picker.hide();
+        if let Some(st) = app.try_state::<AppState>() {
+            *st.last_picker_hide.lock().unwrap() = Some(std::time::Instant::now());
+        }
+        let _ = app.emit_to("main", "picker-closed", ());
+    }
+}
+
+fn position_picker_window(app: &tauri::AppHandle, picker: &tauri::WebviewWindow) {
+    let (mon_x, mon_y, mon_w, scale) = app
+        .get_webview_window("main")
+        .and_then(|m| m.primary_monitor().ok().flatten())
+        .or_else(|| picker.primary_monitor().ok().flatten())
+        .map(|mon| {
+            #[cfg(target_os = "macos")]
+            let (pos, size) = (mon.work_area().position, mon.work_area().size);
+            #[cfg(not(target_os = "macos"))]
+            let (pos, size) = (*mon.position(), *mon.size());
+            (pos.x, pos.y, size.width as i32, mon.scale_factor())
+        })
+        .unwrap_or((0, 0, 1920, 1.0));
+
+    let w = (420.0 * scale).round() as u32;
+    let h = (460.0 * scale).round() as u32;
+    // Center horizontally, flush directly under the 36px Top Bar
+    let x = mon_x + ((mon_w - w as i32) / 2);
+    let y = mon_y + (36.0 * scale).round() as i32;
+
+    let _ = picker.set_decorations(false);
+    let _ = picker.set_shadow(false);
+    let _ = picker.set_skip_taskbar(true);
+    let _ = picker.set_always_on_top(true);
+    let _ = picker.set_size(tauri::PhysicalSize::new(w, h));
+    let _ = picker.set_position(tauri::PhysicalPosition::new(x, y));
+}
+
+#[tauri::command]
+async fn toggle_station_picker(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    open: Option<bool>,
+) -> Result<bool, String> {
+    let picker = match app.get_webview_window("picker") {
+        Some(p) => p,
+        None => return Err("Picker window not found".into()),
+    };
+
+    let currently_visible = picker.is_visible().unwrap_or(false);
+
+    // If user clicked toggle button right after blur auto-hid the picker, stay closed
+    if open.is_none() && !currently_visible {
+        if let Some(hidden_at) = *state.last_picker_hide.lock().unwrap() {
+            if hidden_at.elapsed() < std::time::Duration::from_millis(350) {
+                let _ = app.emit_to("main", "picker-closed", ());
+                return Ok(false);
+            }
+        }
+    }
+
+    let should_open = open.unwrap_or(!currently_visible);
+
+    if should_open {
+        *state.last_picker_open.lock().unwrap() = Some(std::time::Instant::now());
+        let app_c = app.clone();
+        let picker_c = picker.clone();
+        let _ = picker.run_on_main_thread(move || {
+            position_picker_window(&app_c, &picker_c);
+            let _ = picker_c.unminimize();
+            let _ = picker_c.show();
+            let _ = picker_c.set_focus();
+        });
+        let _ = app.emit_to("picker", "picker-refresh", ());
+    } else {
+        hide_picker_window(&app);
+    }
+
+    Ok(should_open)
+}
+
+#[tauri::command]
+fn picker_select_station(app: tauri::AppHandle, station: serde_json::Value) {
+    let _ = app.emit_to("main", "picker-play-station", station);
+}
+
+#[tauri::command]
+fn picker_toggle_favorite(app: tauri::AppHandle, station: serde_json::Value) {
+    let _ = app.emit_to("main", "picker-toggle-favorite", station);
 }
 
 #[tauri::command]
@@ -397,7 +635,7 @@ fn update_tray_playback(app: tauri::AppHandle, state: tauri::State<'_, AppState>
         // Cari menu item berdasarkan ID "play_pause"
         if let Some(item_kind) = menu.get("play_pause") {
             if let Some(item) = item_kind.as_icon_menuitem() {
-                let text = if playing { "Pause Radio" } else { "Play Radio" };
+                let text = if playing { "Pause" } else { "Play" };
                 let icon_name = if playing { "pause.png" } else { "play.png" };
                 
                 let path = app.path().resource_dir().unwrap_or_default().join("icons").join(icon_name);
@@ -461,6 +699,107 @@ fn set_global_shortcuts(app: tauri::AppHandle, enabled: bool) -> Result<(), Stri
     Ok(())
 }
 
+fn graceful_quit(app: &tauri::AppHandle) {
+    hide_picker_window(app);
+    appbar::unregister_top_appbar();
+    let was_recording = app.state::<recorder::RecorderState>().stop_if_active();
+    if was_recording {
+        let app_clone = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            app_clone.exit(0);
+        });
+    } else {
+        app.exit(0);
+    }
+}
+
+#[tauri::command]
+async fn show_context_menu(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    current_mode: String,
+    is_playing: bool,
+    has_update: Option<bool>,
+    update_version: Option<String>,
+) -> Result<(), String> {
+    let play_item = MenuItemBuilder::with_id("ctx_play_pause", if is_playing { "Pause" } else { "Play" })
+        .build(&app)
+        .map_err(|e| e.to_string())?;
+    let prev_item = MenuItemBuilder::with_id("ctx_prev", "Previous")
+        .build(&app)
+        .map_err(|e| e.to_string())?;
+    let next_item = MenuItemBuilder::with_id("ctx_next", "Next")
+        .build(&app)
+        .map_err(|e| e.to_string())?;
+
+    let mode_normal = CheckMenuItemBuilder::with_id("ctx_mode_normal", "Normal")
+        .checked(current_mode == "normal")
+        .build(&app)
+        .map_err(|e| e.to_string())?;
+    let mode_topbar = CheckMenuItemBuilder::with_id("ctx_mode_topbar", "Top Bar")
+        .checked(current_mode == "topbar")
+        .build(&app)
+        .map_err(|e| e.to_string())?;
+    let mode_island = CheckMenuItemBuilder::with_id("ctx_mode_island", "Dynamic Island")
+        .checked(current_mode == "island")
+        .build(&app)
+        .map_err(|e| e.to_string())?;
+    let mode_compact = CheckMenuItemBuilder::with_id("ctx_mode_compact", "Compact")
+        .checked(current_mode == "compact")
+        .build(&app)
+        .map_err(|e| e.to_string())?;
+
+    let mode_submenu = SubmenuBuilder::new(&app, "Mode")
+        .items(&[&mode_normal, &mode_topbar, &mode_island, &mode_compact])
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let settings_item = MenuItemBuilder::with_id("ctx_settings", "Settings")
+        .build(&app)
+        .map_err(|e| e.to_string())?;
+    let about_label = if has_update.unwrap_or(false) {
+        match update_version.as_deref() {
+            Some(v) if !v.is_empty() => format!("About  ★ v{}", v),
+            _ => "About  ★ Update".to_string(),
+        }
+    } else {
+        "About".to_string()
+    };
+    let about_item = MenuItemBuilder::with_id("ctx_about", about_label)
+        .build(&app)
+        .map_err(|e| e.to_string())?;
+    let hide_item = MenuItemBuilder::with_id("ctx_hide", "Hide to Tray")
+        .build(&app)
+        .map_err(|e| e.to_string())?;
+    let quit_item = MenuItemBuilder::with_id("ctx_quit", "Quit")
+        .build(&app)
+        .map_err(|e| e.to_string())?;
+
+    let sep1 = PredefinedMenuItem::separator(&app).map_err(|e| e.to_string())?;
+    let sep2 = PredefinedMenuItem::separator(&app).map_err(|e| e.to_string())?;
+
+    let menu = Menu::with_items(
+        &app,
+        &[
+            &play_item,
+            &prev_item,
+            &next_item,
+            &sep1,
+            &mode_submenu,
+            &sep2,
+            &settings_item,
+            &about_item,
+            &hide_item,
+            &quit_item,
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+
+    window.popup_menu(&menu).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "windows")]
@@ -471,6 +810,9 @@ pub fn run() {
             last_normal_pos: Mutex::new(None),
             is_aot_enabled: Mutex::new(false),
             tray_menu: Mutex::new(None),
+            last_picker_open: Mutex::new(None),
+            last_picker_hide: Mutex::new(None),
+            mode_seq: Arc::new(AtomicU64::new(0)),
         })
         .manage(recorder::RecorderState::new())
 
@@ -483,11 +825,16 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![])))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_geolocation::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_denylist(&["main", "picker"])
+                .build(),
+        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             fetch_metadata, 
             update_tray_tooltip, 
+            set_window_mode,
             set_widget_mode, 
             set_always_on_top,
             proxy_get,
@@ -495,6 +842,10 @@ pub fn run() {
             set_island_mode,
             set_island_expanded,
             set_island_state,
+            set_topbar_mode,
+            toggle_station_picker,
+            picker_select_station,
+            picker_toggle_favorite,
 
             resolve_url,
             get_indonesia_stations,
@@ -509,9 +860,42 @@ pub fn run() {
             recorder::save_recording_bytes,
             recorder::open_recordings_folder,
             recorder::export_favorites_file,
+            presets::list_milk_presets,
+            presets::open_presets_folder,
             set_global_shortcuts,
-            send_os_notification
+            send_os_notification,
+            show_context_menu
         ])
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "ctx_play_pause" => { let _ = app.emit("tray-play-pause", ()); }
+            "ctx_prev" => { let _ = app.emit("tray-prev", ()); }
+            "ctx_next" => { let _ = app.emit("tray-next", ()); }
+            "ctx_mode_normal" => { let _ = app.emit("ctx-set-mode", "normal"); }
+            "ctx_mode_topbar" => { let _ = app.emit("ctx-set-mode", "topbar"); }
+            "ctx_mode_island" => { let _ = app.emit("ctx-set-mode", "island"); }
+            "ctx_mode_compact" => { let _ = app.emit("ctx-set-mode", "compact"); }
+            "ctx_settings" => {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+                let _ = app.emit("ctx-open-settings", ());
+            }
+            "ctx_about" => {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+                let _ = app.emit("ctx-open-about", ());
+            }
+            "ctx_hide" => {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
+            "ctx_quit" => graceful_quit(app),
+            _ => {}
+        })
         .setup(|app| {
             #[cfg(desktop)]
             {
@@ -566,27 +950,31 @@ pub fn run() {
 
             // Memuat ikon masing-masing
             let quit_i = build_item(app, "quit", "Quit", load_icon(app, "quit.png"))?;
-            let show_i = build_item(app, "show", "Show Radio", load_icon(app, "show.png"))?;
-            let play_i = build_item(app, "play_pause", "Play / Pause", load_icon(app, "play.png"))?;
-            let next_i = build_item(app, "next", "Next Station", load_icon(app, "next.png"))?;
-            let prev_i = build_item(app, "prev", "Previous Station", load_icon(app, "prev.png"))?;
-            let compact_i = build_item(app, "toggle_compact", "Compact Mode", load_icon(app, "compact.png"))?;
-            let island_i = build_item(app, "toggle_island", "Dynamic Island", load_icon(app, "compact.png"))?;
-            
-            // Item Header (Arch Radio) - Tetap enabled agar warna muncul, tapi tidak diberi fungsi
+            let show_i = build_item(app, "show", "Show Window", load_icon(app, "show.png"))?;
+            let play_i = build_item(app, "play_pause", "Play", load_icon(app, "play.png"))?;
+            let next_i = build_item(app, "next", "Next", load_icon(app, "next.png"))?;
+            let prev_i = build_item(app, "prev", "Previous", load_icon(app, "prev.png"))?;
+
+            let tray_mode_normal = MenuItemBuilder::with_id("tray_mode_normal", "Normal").build(app)?;
+            let tray_mode_topbar = MenuItemBuilder::with_id("tray_mode_topbar", "Top Bar").build(app)?;
+            let tray_mode_island = MenuItemBuilder::with_id("tray_mode_island", "Dynamic Island").build(app)?;
+            let tray_mode_compact = MenuItemBuilder::with_id("tray_mode_compact", "Compact").build(app)?;
+            let tray_mode_sub = SubmenuBuilder::new(app, "Mode")
+                .items(&[&tray_mode_normal, &tray_mode_topbar, &tray_mode_island, &tray_mode_compact])
+                .build()?;
+
             let header_i = build_item(app, "header", "Arch Radio", load_icon(app, "32x32.png"))?;
 
             let menu = Menu::with_items(app, &[
                 &header_i,
-                &tauri::menu::PredefinedMenuItem::separator(app)?,
-                &play_i, 
-                &prev_i, 
-                &next_i, 
-                &tauri::menu::PredefinedMenuItem::separator(app)?,
-                &island_i,
-                &compact_i,
-                &show_i, 
-                &tauri::menu::PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::separator(app)?,
+                &play_i,
+                &prev_i,
+                &next_i,
+                &PredefinedMenuItem::separator(app)?,
+                &tray_mode_sub,
+                &show_i,
+                &PredefinedMenuItem::separator(app)?,
                 &quit_i
             ])?;
 
@@ -598,40 +986,27 @@ pub fn run() {
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "quit" => {
-                        let was_recording = app.state::<recorder::RecorderState>().stop_if_active();
-                        if was_recording {
-                            let app_clone = app.clone();
-                            std::thread::spawn(move || {
-                                std::thread::sleep(std::time::Duration::from_millis(150));
-                                app_clone.exit(0);
-                            });
-                        } else {
-                            app.exit(0);
-                        }
-                    },
-                    "show" => if let Some(window) = app.get_webview_window("main") { 
-                        let _ = window.show(); 
-                        let _ = window.set_focus(); 
+                    "quit" => graceful_quit(app),
+                    "show" => if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.show();
+                        let _ = window.set_focus();
                     },
                     "play_pause" => { let _ = app.emit("tray-play-pause", ()); },
                     "next" => { let _ = app.emit("tray-next", ()); },
                     "prev" => { let _ = app.emit("tray-prev", ()); },
-                    "toggle_island" => {
+                    "tray_mode_normal" | "tray_mode_topbar" | "tray_mode_island" | "tray_mode_compact" => {
                         if let Some(window) = app.get_webview_window("main") {
                             let _ = window.show();
                             let _ = window.set_focus();
                         }
-                        let _ = app.emit("tray-toggle-island", ());
+                        let mode = match event.id.as_ref() {
+                            "tray_mode_topbar" => "topbar",
+                            "tray_mode_island" => "island",
+                            "tray_mode_compact" => "compact",
+                            _ => "normal",
+                        };
+                        let _ = app.emit("ctx-set-mode", mode);
                     },
-                    "toggle_compact" => { 
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                        }
-                        let _ = app.emit("tray-toggle-compact", ()); 
-                    },
-
                     _ => {}
                 })
                 .build(app)?;
@@ -657,6 +1032,30 @@ pub fn run() {
                 apply_native_glass(&window, 24.0);
             }
 
+            if let Some(picker) = app.get_webview_window("picker") {
+                let _ = picker.set_decorations(false);
+                let _ = picker.set_shadow(false);
+                let _ = picker.set_skip_taskbar(true);
+                let _ = picker.set_always_on_top(true);
+                let _ = picker.hide();
+
+                let app_for_ev = app.handle().clone();
+                let picker_for_ev = picker.clone();
+                picker.on_window_event(move |event| {
+                    if let tauri::WindowEvent::Focused(false) = event {
+                        if let Some(st) = app_for_ev.try_state::<AppState>() {
+                            if let Some(opened_at) = *st.last_picker_open.lock().unwrap() {
+                                if opened_at.elapsed() < std::time::Duration::from_millis(700) {
+                                    return;
+                                }
+                            }
+                        }
+                        if picker_for_ev.is_visible().unwrap_or(false) {
+                            hide_picker_window(&app_for_ev);
+                        }
+                    }
+                });
+            }
 
             Ok(())
 
@@ -665,6 +1064,9 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. } = event {
+                appbar::unregister_top_appbar();
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {
                 if let Some(window) = app_handle.get_webview_window("main") {
@@ -673,6 +1075,6 @@ pub fn run() {
                 }
             }
             #[cfg(not(target_os = "macos"))]
-            let _ = (app_handle, event);
+            let _ = app_handle;
         });
 }

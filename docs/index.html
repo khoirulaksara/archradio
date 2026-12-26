@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Arch Radio — Indonesian Radio in Liquid Glass</title>
-  <meta name="description" content="Lightweight cross-platform desktop radio player for Windows and macOS built with Tauri v2 and Rust. Featuring Adaptive Dynamic Island, iOS 26 Liquid Glass UI, Indonesia Radio Map, Stream Recorder, and Ambient Sound Mixer." />
+  <title>Arch Radio — Indonesian Radio for Desktop</title>
+  <meta name="description" content="Lightweight Indonesian radio player for Windows and macOS built with Tauri v2 and Rust." />
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -623,7 +623,7 @@
       <a href="#" class="brand">
         <img src="icon.png" alt="Arch Radio" />
         <span>Arch Radio</span>
-        <span class="version-pill" id="navVersion">v2</span>
+        <span class="version-pill" id="navVersion">v26.12.47</span>
       </a>
       <div class="nav-links">
         <a href="#features" class="nav-link hide-sm">Features</a>
@@ -638,35 +638,35 @@
     <section class="hero">
       <div class="eyebrow glass">
         <span class="eyebrow-dot"></span>
-        <span>Windows &amp; macOS • Built with Rust &amp; Tauri v2</span>
+        <span>Windows &amp; macOS · Rust + Tauri v2</span>
       </div>
 
-      <h1>Indonesian radio,<br />reimagined in Liquid Glass.</h1>
+      <h1>Indonesian radio,<br />right on your desktop.</h1>
 
       <p class="subtitle">
-        Stream 1,250+ Indonesian radio stations in a featherweight desktop player featuring an Adaptive Dynamic Island, Stream Recorder, Radio Map, and Ambient Sound Mixer.
+        1,250+ Indonesian stations in a light native app. Switch between Normal, Top Bar, Dynamic Island, and Compact modes from one menu.
       </p>
 
       <div class="hero-actions">
         <a href="#download" class="btn-primary" id="heroDownloadBtn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-          <span id="heroDownloadLabel">Download Latest</span>
+          <span id="heroDownloadLabel">Download</span>
         </a>
         <a href="https://github.com/khoirulaksara/archradio" target="_blank" rel="noopener" class="btn-secondary glass">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-2.16c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.02 11.02 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.4-5.25 5.68.41.36.78 1.06.78 2.13v3.16c0 .31.21.66.79.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
-          <span>Source Code</span>
+          <span>GitHub</span>
         </a>
       </div>
 
-      <div class="hero-meta" id="heroMeta">Free &amp; Open Source (MIT) • Windows 10/11 &amp; macOS 10.15+</div>
+      <div class="hero-meta" id="heroMeta">MIT License · Windows 10/11 &amp; macOS 10.15+</div>
 
-      <!-- Interactive Liquid Glass Preview -->
+      <!-- Preview -->
       <div class="showcase">
-        <div class="demo-island glass" title="Hover to preview Dynamic Island">
+        <div class="demo-island glass" title="Hover to expand">
           <img src="icon.png" alt="Station" />
           <div class="demo-island-text">
             <div class="demo-island-title">Prambors FM Jakarta</div>
-            <div class="demo-island-sub">Live • Now playing</div>
+            <div class="demo-island-sub">Live</div>
           </div>
           <div class="demo-eq" aria-hidden="true">
             <span></span><span></span><span></span><span></span>
@@ -691,9 +691,9 @@
           </div>
         </div>
 
-        <div class="demo-theme-bar" role="group" aria-label="Preview theme">
-          <button class="demo-theme-btn active" onclick="setDemoTheme('dark', this)">Liquid Dark</button>
-          <button class="demo-theme-btn" onclick="setDemoTheme('light', this)">Liquid Light</button>
+        <div class="demo-theme-bar" role="group" aria-label="Theme">
+          <button class="demo-theme-btn active" onclick="setDemoTheme('dark', this)">Dark</button>
+          <button class="demo-theme-btn" onclick="setDemoTheme('light', this)">Light</button>
           <button class="demo-theme-btn" onclick="setDemoTheme('oled', this)">OLED</button>
         </div>
       </div>
@@ -701,8 +701,8 @@
 
     <section id="features">
       <div class="section-head">
-        <h2>Crafted to stay out of your way.</h2>
-        <p>Every detail tuned for daily listening while you work, code, or relax.</p>
+        <h2>Features</h2>
+        <p>Built for background listening while you work.</p>
       </div>
 
       <div class="grid">
@@ -710,56 +710,56 @@
           <div class="card-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="8" rx="4"></rect><circle cx="8" cy="10" r="1.2" fill="currentColor"></circle></svg>
           </div>
-          <h3>Adaptive Dynamic Island</h3>
-          <p>Floating pill on macOS and an unobtrusive 9px sound-reactive top lip on Windows that blooms on hover with scroll-wheel volume.</p>
+          <h3>4 Window Modes</h3>
+          <p>Normal window, full-width Top Bar (Windows AppBar), Dynamic Island, or Compact widget from the app menu.</p>
         </div>
 
         <div class="card glass">
           <div class="card-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
           </div>
-          <h3>Indonesia Radio Map</h3>
-          <p>Explore 1,250+ stations across the archipelago by tapping glowing city dots, or hit Surprise Me to discover new local broadcasts.</p>
+          <h3>Radio Map</h3>
+          <p>Pick stations by city across Indonesia or jump to a random live stream.</p>
         </div>
 
         <div class="card glass">
           <div class="card-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
           </div>
-          <h3>Ambient Sound Mixer</h3>
-          <p>Blend procedural Rain, Vinyl Crackle, or Warm Noise right over your radio using pure Web Audio synthesis — zero extra audio files.</p>
+          <h3>Ambient &amp; Visualizers</h3>
+          <p>Layer Rain, Vinyl, or Warm noise over radio, plus 2D MilkDrop-style visualizers.</p>
         </div>
 
         <div class="card glass">
           <div class="card-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"></circle></svg>
           </div>
-          <h3>Stream Recorder &amp; Hotkeys</h3>
-          <p>Record live HTTP or HLS broadcasts directly to Music/Arch Radio and control playback globally from any app.</p>
+          <h3>Recorder &amp; Hotkeys</h3>
+          <p>Record HTTP or HLS streams to Music/Arch Radio and control playback globally.</p>
         </div>
 
         <div class="card glass">
           <div class="card-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
           </div>
-          <h3>Radio Alarm &amp; Sleep Timer</h3>
-          <p>Wake up to your favorite morning news station with OS notifications, or fall asleep with an automatic shutdown timer.</p>
+          <h3>Alarm &amp; Sleep Timer</h3>
+          <p>Schedule a daily station alarm or auto-close playback with a sleep timer.</p>
         </div>
 
         <div class="card glass">
           <div class="card-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
           </div>
-          <h3>Rust Core &amp; Offline Cache</h3>
-          <p>Tiny memory footprint powered by Tauri v2, local station &amp; city caching, audio output switching, and JSON favorites backup.</p>
+          <h3>Offline Cache &amp; Backup</h3>
+          <p>Local station cache, audio output selector, favorites JSON export, and auto-updates.</p>
         </div>
       </div>
     </section>
 
     <section id="download">
       <div class="section-head">
-        <h2>Download Arch Radio</h2>
-        <p id="releaseSubtitle">Always up to date with built-in automatic updates.</p>
+        <h2>Download</h2>
+        <p id="releaseSubtitle">Latest release with automatic updates.</p>
       </div>
 
       <div class="dl-grid">
@@ -770,15 +770,15 @@
           </div>
           <div class="dl-list">
             <a id="dlWinMsi" href="https://github.com/khoirulaksara/archradio/releases/latest" class="dl-btn">
-              <span>MSI Installer (Recommended)</span>
+              <span>MSI Installer</span>
               <span>.msi</span>
             </a>
             <a id="dlWinExe" href="https://github.com/khoirulaksara/archradio/releases/latest" class="dl-btn">
-              <span>NSIS Setup Installer</span>
+              <span>NSIS Setup</span>
               <span>-setup.exe</span>
             </a>
             <a id="dlWinPortable" href="https://github.com/khoirulaksara/archradio/releases/latest" class="dl-btn">
-              <span>Portable Executable</span>
+              <span>Portable</span>
               <span>-Portable.exe</span>
             </a>
           </div>
@@ -791,16 +791,16 @@
           </div>
           <div class="dl-list">
             <a id="dlMacArm" href="https://github.com/khoirulaksara/archradio/releases/latest" class="dl-btn">
-              <span>Apple Silicon (M1 / M2 / M3 / M4)</span>
+              <span>Apple Silicon</span>
               <span>aarch64.dmg</span>
             </a>
             <a id="dlMacIntel" href="https://github.com/khoirulaksara/archradio/releases/latest" class="dl-btn">
-              <span>Intel Mac</span>
+              <span>Intel</span>
               <span>x86_64.dmg</span>
             </a>
           </div>
           <div class="mac-note">
-            Unsigned macOS build — if Gatekeeper blocks first launch, run once in Terminal:
+            Unsigned build — if Gatekeeper blocks first launch, run in Terminal:
             <div class="code-copy" onclick="copyMacFix()">
               <code>xattr -cr "/Applications/Arch Radio.app"</code>
               <button type="button" id="copyBtn">Copy</button>
@@ -813,11 +813,11 @@
 
   <footer>
     <div class="container">
-      <div>Arch Radio • MIT License • Built by Khoirul Aksara</div>
+      <div>Arch Radio · MIT License · Khoirul Aksara</div>
       <div class="links">
         <a href="https://github.com/khoirulaksara/archradio" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/khoirulaksara/archradio/releases" target="_blank" rel="noopener">All Releases</a>
-        <a href="https://github.com/khoirulaksara/archradio/issues" target="_blank" rel="noopener">Report Issue</a>
+        <a href="https://github.com/khoirulaksara/archradio/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/khoirulaksara/archradio/issues" target="_blank" rel="noopener">Issues</a>
       </div>
     </div>
   </footer>
@@ -860,7 +860,7 @@
 
         if (tag) {
           document.getElementById('navVersion').textContent = tag;
-          document.getElementById('releaseSubtitle').textContent = `Latest release ${tag} • Built-in automatic updates.`;
+          document.getElementById('releaseSubtitle').textContent = `${tag} · Automatic updates included.`;
         }
 
         const findAsset = (pred) => assets.find((a) => a && a.name && pred(a.name.toLowerCase()));

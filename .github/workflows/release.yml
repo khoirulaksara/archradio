@@ -87,6 +87,9 @@ jobs:
             const cargo = fs.readFileSync("src-tauri/Cargo.toml", "utf8")
               .replace(/^version = ".*"/m, `version = "${v}"`);
             fs.writeFileSync("src-tauri/Cargo.toml", cargo);
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.version = v;
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
           '
 
       - name: Build Tauri App (Windows)

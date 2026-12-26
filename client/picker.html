@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arch Radio Stations</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #38bdf8;
+      --heart: #fb7185;
+      --drawer-bg:
+        radial-gradient(ellipse 80% 45% at 50% -10%, rgba(56, 189, 248, 0.18), transparent 65%),
+        linear-gradient(180deg, rgba(16, 22, 36, 0.96) 0%, rgba(11, 15, 26, 0.97) 100%);
+      --border: rgba(255, 255, 255, 0.16);
+      --text-main: #f8fafc;
+      --text-muted: rgba(226, 232, 240, 0.65);
+      --surface: rgba(255, 255, 255, 0.07);
+      --hover: rgba(255, 255, 255, 0.13);
+      --divider: rgba(255, 255, 255, 0.10);
+      --scroll-thumb: rgba(255, 255, 255, 0.20);
+    }
+
+    body.theme-oled {
+      --drawer-bg: rgba(3, 5, 10, 0.98);
+      --border: rgba(255, 255, 255, 0.13);
+    }
+
+    body.theme-light {
+      --drawer-bg: linear-gradient(180deg, rgba(242, 246, 255, 0.97) 0%, rgba(232, 240, 255, 0.96) 100%);
+      --border: rgba(15, 23, 42, 0.13);
+      --text-main: #0f172a;
+      --text-muted: rgba(51, 65, 85, 0.72);
+      --surface: rgba(15, 23, 42, 0.06);
+      --hover: rgba(15, 23, 42, 0.10);
+      --divider: rgba(15, 23, 42, 0.09);
+      --scroll-thumb: rgba(15, 23, 42, 0.20);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      background: transparent !important;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Outfit', sans-serif;
+      color: var(--text-main);
+      user-select: none;
+    }
+
+    /* Flush attached drawer below Top Bar: flat top, rounded bottom, borderless top edge */
+    .drawer {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-radius: 0 0 22px 22px;
+      background: var(--drawer-bg);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+      transform-origin: top center;
+    }
+
+    .drawer.animate-in {
+      animation: dropDown 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes dropDown {
+      from {
+        opacity: 0;
+        transform: translateY(-18px) scaleY(0.95);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scaleY(1);
+      }
+    }
+
+    /* TOP SECTION: CITIES / REGIONS */
+    .cities-section {
+      padding: 10px 12px 10px;
+      border-bottom: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .section-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .city-filter-input {
+      flex: 1;
+      max-width: 185px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 11.5px;
+      outline: none;
+    }
+
+    .city-filter-input:focus {
+      border-color: var(--primary);
+    }
+
+    .city-filter-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .close-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: none;
+      background: var(--surface);
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .close-btn:hover {
+      background: var(--hover);
+      color: var(--text-main);
+    }
+
+    .cities-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      max-height: 76px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .cities-grid::-webkit-scrollbar { width: 4px; }
+    .cities-grid::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border-radius: 99px;
+    }
+
+    .city-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .city-chip:hover {
+      background: var(--hover);
+    }
+
+    .city-chip.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .city-chip .chip-count {
+      font-size: 10px;
+      opacity: 0.7;
+    }
+
+    /* BOTTOM SECTION: STATIONS (appears smoothly below cities) */
+    .stations-section {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .stations-bar {
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid var(--divider);
+      flex-shrink: 0;
+    }
+
+    .stations-heading {
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stations-count {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .station-search {
+      margin-left: auto;
+      width: 155px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 11.5px;
+      outline: none;
+    }
+
+    .station-search:focus {
+      border-color: var(--primary);
+    }
+
+    .station-search::placeholder {
+      color: var(--text-muted);
+    }
+
+    .stations-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .stations-list::-webkit-scrollbar { width: 5px; }
+    .stations-list::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border-radius: 99px;
+    }
+
+    .station-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 9px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background 0.14s ease;
+      flex-shrink: 0;
+    }
+
+    .station-item:hover {
+      background: var(--surface);
+    }
+
+    .station-item.active {
+      background: color-mix(in srgb, var(--primary) 22%, transparent);
+    }
+
+    .station-logo {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: var(--surface);
+    }
+
+    .station-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .station-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .station-name-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: rgba(148, 163, 184, 0.5);
+    }
+
+    .status-dot.online { background: #4ade80; box-shadow: 0 0 6px rgba(74, 222, 128, 0.6); }
+    .status-dot.offline { background: #f87171; }
+
+    .station-name {
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .station-sub {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .fav-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .fav-btn:hover {
+      background: var(--hover);
+      color: var(--text-main);
+    }
+
+    .fav-btn.favorited {
+      color: var(--heart);
+    }
+
+    .empty,
+    .loadmore-row {
+      padding: 14px 8px;
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .loadmore-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 5px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .loadmore-btn:hover {
+      background: var(--hover);
+    }
+  </style>
+</head>
+<body>
+  <div class="drawer animate-in" id="drawer">
+    <div class="cities-section">
+      <div class="section-top">
+        <span class="section-label">City</span>
+        <input type="text" class="city-filter-input" id="citySearch" placeholder="Filter city..." oninput="renderCities(this.value)" autocomplete="off" spellcheck="false">
+        <button class="close-btn" onclick="closePicker()" title="Close">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="cities-grid" id="citiesGrid">
+        <div class="empty" style="padding: 4px 0;">Loading cities...</div>
+      </div>
+    </div>
+
+    <div class="stations-section">
+      <div class="stations-bar">
+        <span class="stations-heading" id="stationsTitle">All Cities</span>
+        <span class="stations-count" id="stationsCount"></span>
+        <input type="text" class="station-search" id="stationSearch" placeholder="Search stations..." oninput="handleStationSearch(this.value)" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="stations-list" id="stationsList">
+        <div class="empty">Select a city above</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const FALLBACK_IMG = 'public/icon-128.png';
+    const CITIES_CACHE_KEY = 'radioCitiesCache';
+    const STATIONS_CACHE_KEY = 'radioStationsCache';
+
+    let cities = [];
+    let citiesLoaded = false;
+    let activeCity = '__all__';
+    let activeCityLabel = 'All Cities';
+    let stations = [];
+    let currentPage = 1;
+    let hasMore = true;
+    let isLoading = false;
+    let stationQuery = '';
+    let searchTimer = null;
+    let reqToken = 0;
+
+    function getSettings() {
+      try { return JSON.parse(localStorage.getItem('radioSettings') || '{}'); } catch { return {}; }
+    }
+    function getFavorites() {
+      try { return JSON.parse(localStorage.getItem('radioFavorites') || '[]'); } catch { return []; }
+    }
+    function getStationStatus() {
+      try { return JSON.parse(localStorage.getItem('stationStatus') || '{}'); } catch { return {}; }
+    }
+    function getPlayingId() {
+      try {
+        const last = JSON.parse(localStorage.getItem('lastPlayedRadio') || 'null');
+        return last && last.id ? last.id : null;
+      } catch { return null; }
+    }
+
+    function applyTheme() {
+      const theme = getSettings().theme || 'dark';
+      document.body.classList.remove('theme-light', 'theme-oled');
+      if (theme === 'light') document.body.classList.add('theme-light');
+      if (theme === 'oled') document.body.classList.add('theme-oled');
+    }
+
+    function replayDropAnimation() {
+      const el = document.getElementById('drawer');
+      if (!el) return;
+      el.classList.remove('animate-in');
+      void el.offsetWidth;
+      el.classList.add('animate-in');
+    }
+
+    function closePicker() {
+      if (window.__TAURI__ && window.__TAURI__.core) {
+        window.__TAURI__.core.invoke('toggle_station_picker', { open: false }).catch(() => {});
+      }
+    }
+
+    function parseCities(res) {
+      const data = res && res.data ? res.data : res;
+      const out = [];
+      if (data && typeof data === 'object' && !Array.isArray(data)) {
+        Object.entries(data).forEach(([name, list]) => {
+          if (name && name !== 'undefined' && name !== 'meta') {
+            const count = Array.isArray(list) ? list.length : (typeof list === 'number' ? list : 0);
+            out.push({ key: name, label: name === 'Unknown' ? 'Other' : name, count });
+          }
+        });
+      } else if (Array.isArray(data)) {
+        data.forEach((item) => {
+          const name = typeof item === 'string' ? item : (item.city || item.name || item.group || item.key);
+          const count = item.count || (Array.isArray(item.stations) ? item.stations.length : 0);
+          if (name) out.push({ key: name, label: name === 'Unknown' ? 'Other' : name, count });
+        });
+      }
+      out.sort((a, b) => b.count - a.count);
+      return out;
+    }
+
+    function loadCachedStationsFallback(page, limit, city, query) {
+      try {
+        const raw = localStorage.getItem(STATIONS_CACHE_KEY);
+        const cache = raw ? JSON.parse(raw) : { allStations: [] };
+        const poolMap = new Map();
+        (cache.allStations || []).forEach((s) => { if (s && s.id) poolMap.set(s.id, s); });
+        getFavorites().forEach((s) => { if (s && s.id && !poolMap.has(s.id)) poolMap.set(s.id, s); });
+        let pool = Array.from(poolMap.values());
+        if (city) {
+          const c = city.toLowerCase();
+          pool = pool.filter((s) => (city === 'Unknown' ? !s.city : (s.city || '').toLowerCase() === c));
+        }
+        if (query) {
+          const q = query.toLowerCase();
+          pool = pool.filter((s) => (s.name && s.name.toLowerCase().includes(q)) || (s.city && s.city.toLowerCase().includes(q)));
+        }
+        const start = (page - 1) * limit;
+        return { stations: pool.slice(start, start + limit), hasMore: start + limit < pool.length };
+      } catch {
+        return { stations: [], hasMore: false };
+      }
+    }
+
+    async function loadCities() {
+      if (cities.length === 0) {
+        try {
+          const raw = localStorage.getItem(CITIES_CACHE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.data) cities = parseCities(parsed.data);
+          }
+        } catch {}
+        if (cities.length > 0) renderCities();
+      }
+
+      if (citiesLoaded) {
+        renderCities();
+        return;
+      }
+
+      try {
+        const res = await window.__TAURI__.core.invoke('get_cities');
+        const parsed = parseCities(res);
+        if (parsed.length > 0) {
+          cities = parsed;
+          citiesLoaded = true;
+          try { localStorage.setItem(CITIES_CACHE_KEY, JSON.stringify({ data: res, timestamp: Date.now() })); } catch {}
+          renderCities();
+        }
+      } catch {
+        renderCities();
+      }
+    }
+
+    function makeCityChip(key, label, countText) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `city-chip${activeCity === key ? ' active' : ''}`;
+      btn.dataset.cityKey = key;
+      btn.innerHTML = `<span>${label}</span>${countText !== '' ? `<span class="chip-count">${countText}</span>` : ''}`;
+      btn.addEventListener('click', () => selectCity(key, label));
+      return btn;
+    }
+
+    function renderCities(queryOverride) {
+      const grid = document.getElementById('citiesGrid');
+      if (!grid) return;
+      const q = (typeof queryOverride === 'string'
+        ? queryOverride
+        : (document.getElementById('citySearch').value || '')
+      ).trim().toLowerCase();
+
+      grid.innerHTML = '';
+      const frag = document.createDocumentFragment();
+
+      if (!q) {
+        frag.appendChild(makeCityChip('__all__', 'All Cities', ''));
+        frag.appendChild(makeCityChip('__fav__', '♥ Favorites', getFavorites().length));
+      }
+
+      const filtered = q ? cities.filter((c) => c.label.toLowerCase().includes(q)) : cities;
+      filtered.forEach((c) => frag.appendChild(makeCityChip(c.key, c.label, c.count)));
+
+      if (frag.childNodes.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.style.padding = '4px 0';
+        empty.innerText = 'No cities found';
+        grid.appendChild(empty);
+      } else {
+        grid.appendChild(frag);
+      }
+    }
+
+    function selectCity(key, label) {
+      activeCity = key;
+      activeCityLabel = label;
+      stationQuery = '';
+      document.getElementById('stationSearch').value = '';
+      document.getElementById('stationsTitle').innerText = label;
+
+      document.querySelectorAll('#citiesGrid .city-chip').forEach((el) => {
+        el.classList.toggle('active', el.dataset.cityKey === key);
+      });
+
+      currentPage = 1;
+      hasMore = true;
+      stations = [];
+      loadStations(1, false);
+    }
+
+    function handleStationSearch(val) {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        stationQuery = val.trim();
+        currentPage = 1;
+        hasMore = true;
+        stations = [];
+        loadStations(1, false);
+      }, 280);
+    }
+
+    function makeStationNode(r, activeId, favIds, statusMap) {
+      const isFav = favIds.has(r.id);
+      const stVal = statusMap[r.id];
+      const stClass = stVal === 1 ? 'online' : (stVal === 0 ? 'offline' : '');
+      const imgSrc = r.logo || FALLBACK_IMG;
+
+      const row = document.createElement('div');
+      row.className = `station-item${activeId === r.id ? ' active' : ''}`;
+      row.dataset.stationId = r.id;
+      row.innerHTML = `
+        <div class="station-logo"><img src="${imgSrc}" loading="lazy" onerror="this.src='${FALLBACK_IMG}'" alt=""></div>
+        <div class="station-info">
+          <div class="station-name-row">
+            <span class="status-dot ${stClass}"></span>
+            <span class="station-name">${r.name}</span>
+          </div>
+          ${r.city ? `<div class="station-sub">${r.city}</div>` : ''}
+        </div>
+        <button class="fav-btn${isFav ? ' favorited' : ''}" title="Favorite">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="${isFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+        </button>
+      `;
+
+      row.addEventListener('click', () => {
+        document.querySelectorAll('#stationsList .station-item').forEach((el) => {
+          el.classList.toggle('active', el.dataset.stationId === r.id);
+        });
+        if (window.__TAURI__ && window.__TAURI__.core) {
+          window.__TAURI__.core.invoke('picker_select_station', { station: r }).catch(() => {});
+        }
+      });
+
+      const favBtn = row.querySelector('.fav-btn');
+      favBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nowFav = !favBtn.classList.contains('favorited');
+        favBtn.classList.toggle('favorited', nowFav);
+        favBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="${nowFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>`;
+        if (window.__TAURI__ && window.__TAURI__.core) {
+          window.__TAURI__.core.invoke('picker_toggle_favorite', { station: r }).catch(() => {});
+        }
+        setTimeout(() => {
+          renderCities();
+          if (activeCity === '__fav__') loadStations(1, false);
+        }, 80);
+      });
+
+      return row;
+    }
+
+    function updateFooter(listEl) {
+      const old = document.getElementById('loadMoreFooter');
+      if (old) old.remove();
+      document.getElementById('stationsCount').innerText = stations.length > 0 ? `(${stations.length}${hasMore ? '+' : ''})` : '';
+
+      const footer = document.createElement('div');
+      footer.className = 'loadmore-row';
+      footer.id = 'loadMoreFooter';
+      if (isLoading) {
+        footer.innerText = 'Loading more...';
+      } else if (hasMore) {
+        footer.innerHTML = `<button class="loadmore-btn" onclick="loadMore()">Load more</button>`;
+      } else if (stations.length > 0) {
+        footer.innerText = `${stations.length} stations`;
+      }
+      listEl.appendChild(footer);
+    }
+
+    async function loadStations(page = 1, append = false) {
+      const listEl = document.getElementById('stationsList');
+      if (!listEl) return;
+      if (append && (isLoading || !hasMore)) return;
+
+      const myToken = append ? reqToken : ++reqToken;
+      isLoading = true;
+
+      if (!append) {
+        listEl.scrollTop = 0;
+        listEl.innerHTML = `<div class="empty">Loading stations...</div>`;
+      } else {
+        updateFooter(listEl);
+      }
+
+      const activeId = getPlayingId();
+      const favIds = new Set(getFavorites().map((f) => f && f.id).filter(Boolean));
+      const statusMap = getStationStatus();
+
+      try {
+        if (activeCity === '__fav__') {
+          const q = stationQuery.toLowerCase();
+          const favs = getFavorites();
+          const filtered = q
+            ? favs.filter((f) => f && ((f.name && f.name.toLowerCase().includes(q)) || (f.city && f.city.toLowerCase().includes(q))))
+            : favs;
+          stations = filtered;
+          hasMore = false;
+          isLoading = false;
+          if (myToken !== reqToken) return;
+          listEl.innerHTML = '';
+          if (stations.length === 0) {
+            listEl.innerHTML = `<div class="empty">No favorites</div>`;
+          } else {
+            const frag = document.createDocumentFragment();
+            stations.forEach((r) => frag.appendChild(makeStationNode(r, activeId, favIds, statusMap)));
+            listEl.appendChild(frag);
+          }
+          updateFooter(listEl);
+          return;
+        }
+
+        const limit = 25;
+        const cityParam = activeCity === '__all__' ? '' : activeCity;
+        let params = `page=${page}&limit=${limit}&sort=name`;
+        if (cityParam) {
+          const apiCity = cityParam === 'Unknown' ? '' : cityParam;
+          params += `&city=${encodeURIComponent(apiCity)}`;
+        }
+        if (stationQuery) params += `&q=${encodeURIComponent(stationQuery)}`;
+
+        let batch = [];
+        let more = false;
+        try {
+          const res = await window.__TAURI__.core.invoke('get_indonesia_stations', { params });
+          const raw = (res && res.data) || (Array.isArray(res) ? res : []);
+          batch = Array.isArray(raw) ? raw.filter((r) => r && r.id) : [];
+          more = batch.length >= limit;
+        } catch {
+          const fb = loadCachedStationsFallback(page, limit, cityParam, stationQuery);
+          batch = fb.stations;
+          more = fb.hasMore;
+        }
+
+        if (myToken !== reqToken) return;
+        isLoading = false;
+
+        if (append) {
+          const existing = new Set(stations.map((s) => s.id));
+          const uniqueNew = batch.filter((r) => !existing.has(r.id));
+          stations = [...stations, ...uniqueNew];
+          hasMore = more && uniqueNew.length > 0;
+          const old = document.getElementById('loadMoreFooter');
+          if (old) old.remove();
+          const frag = document.createDocumentFragment();
+          uniqueNew.forEach((r) => frag.appendChild(makeStationNode(r, activeId, favIds, statusMap)));
+          listEl.appendChild(frag);
+          updateFooter(listEl);
+        } else {
+          stations = batch;
+          hasMore = more;
+          listEl.innerHTML = '';
+          if (stations.length === 0) {
+            listEl.innerHTML = `<div class="empty">No stations found</div>`;
+          } else {
+            const frag = document.createDocumentFragment();
+            stations.forEach((r) => frag.appendChild(makeStationNode(r, activeId, favIds, statusMap)));
+            listEl.appendChild(frag);
+          }
+          updateFooter(listEl);
+        }
+      } catch {
+        if (myToken !== reqToken) return;
+        isLoading = false;
+        hasMore = false;
+        if (!append) listEl.innerHTML = `<div class="empty">Failed to load</div>`;
+        else updateFooter(listEl);
+      }
+    }
+
+    function loadMore() {
+      if (isLoading || !hasMore) return;
+      currentPage += 1;
+      loadStations(currentPage, true);
+    }
+
+    document.getElementById('stationsList').addEventListener('scroll', (e) => {
+      const el = e.target;
+      if (isLoading || !hasMore) return;
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 140) {
+        loadMore();
+      }
+    });
+
+    function openAndRefresh() {
+      applyTheme();
+      replayDropAnimation();
+      document.getElementById('citySearch').value = '';
+      loadCities();
+      if (stations.length === 0) {
+        loadStations(1, false);
+      } else {
+        const activeId = getPlayingId();
+        document.querySelectorAll('#stationsList .station-item').forEach((el) => {
+          el.classList.toggle('active', el.dataset.stationId === activeId);
+        });
+      }
+    }
+
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closePicker();
+    });
+
+    if (window.__TAURI__ && window.__TAURI__.event) {
+      window.__TAURI__.event.listen('picker-refresh', () => openAndRefresh());
+    }
+
+    applyTheme();
+    loadCities();
+    loadStations(1, false);
+  </script>
+</body>
+</html>

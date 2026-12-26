@@ -20,6 +20,7 @@ let compressor = null;
 let analyser = null;
 let fadeGain = null;
 let dataArray = null;
+let timeDataArray = null;
 let peakData = []; // To store falling caps
 let particles = []; // To store persistent floating particles
 let animationId = null;
@@ -46,6 +47,7 @@ function initAudioGraph() {
     analyser.fftSize = 256;
     const bufferLength = analyser.frequencyBinCount;
     dataArray = new Uint8Array(bufferLength);
+    timeDataArray = new Uint8Array(bufferLength);
     
     updateNormalizerState();
     applyAudioOutputDevice(appSettings.audioOutputId || 'default');
@@ -182,6 +184,7 @@ function updateTrayMarquee(staticTitle, scrollingPart) {
 
 
 function startVisualizer() {
+  if (animationId) return; // Prevent duplicate animation loops
   const canvas = document.getElementById("visualizer");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
@@ -190,73 +193,74 @@ function startVisualizer() {
   function draw() {
     animationId = requestAnimationFrame(draw);
 
-    const lipBar = document.getElementById("islandLipBar");
-    if (!isPlaying || !dataArray) {
-      if (lipBar && smoothedLipEnergy > 0.001) {
-        smoothedLipEnergy = 0;
-        lipBar.style.width = "";
-        lipBar.style.opacity = "";
-        lipBar.style.boxShadow = "";
-      }
+    const activePlaying = isPlaying || (!audio.paused && !audio.ended && audio.readyState > 1);
+    if (!activePlaying || !dataArray) {
       return;
     }
 
     analyser.getByteFrequencyData(dataArray);
 
-    // --- LIVE SOUND-REACTIVE DYNAMIC ISLAND TOP LIP ---
-    if (lipBar && appSettings.island && !isIslandOpen && !isIslandPeeking) {
-      let sum = 0;
-      const bins = Math.min(32, dataArray.length);
-      for (let i = 0; i < bins; i++) sum += dataArray[i];
-      let rawEnergy = sum / (bins * 255.0);
-
-      // Gentle organic fallback if stream is CORS-restricted (all-zero FFT)
-      if (rawEnergy < 0.005) {
-        const t = performance.now() * 0.004;
-        rawEnergy = 0.28 + Math.sin(t) * 0.16 + Math.sin(t * 1.9) * 0.10;
+    // --- FULL-SIZE 2D MILKDROP IN DYNAMIC ISLAND (Lip, Pill & Expanded) ---
+    if (document.body.classList.contains('island-mode') && typeof window.renderIslandMilkdropFrame === 'function') {
+      try {
+        if (timeDataArray) analyser.getByteTimeDomainData(timeDataArray);
+        const activeVizMode = (typeof getVisualizerMode === 'function') ? getVisualizerMode() : 'ribbon';
+        window.renderIslandMilkdropFrame(dataArray, timeDataArray, activeVizMode, isRecording);
+      } catch (e) {
+        console.warn("Island MilkDrop error:", e);
       }
+      return;
+    }
 
-      const boosted = Math.min(1.0, Math.pow(rawEnergy * 1.55, 0.85));
-      smoothedLipEnergy += (boosted - smoothedLipEnergy) * 0.28;
-
-      const minW = 28;
-      const maxW = 114;
-      const barWidth = Math.round(minW + smoothedLipEnergy * (maxW - minW));
-      const glowRadius = Math.round(6 + smoothedLipEnergy * 14);
-      const glowColor = isRecording ? "#ef4444" : "var(--primary-color)";
-
-      lipBar.style.width = `${barWidth}px`;
-      lipBar.style.opacity = (0.72 + smoothedLipEnergy * 0.28).toFixed(2);
-      lipBar.style.boxShadow = `0 0 ${glowRadius}px ${glowColor}, 0 0 ${Math.round(glowRadius * 0.5)}px rgba(255,255,255,0.45)`;
+    // --- TOP BAR MINI BOX 2D MILKDROP VISUALIZER ---
+    if (document.body.classList.contains('topbar-mode') && typeof window.renderTopBarMilkdropFrame === 'function') {
+      try {
+        if (timeDataArray) analyser.getByteTimeDomainData(timeDataArray);
+        const activeVizMode = (typeof getVisualizerMode === 'function') ? getVisualizerMode() : 'ribbon';
+        window.renderTopBarMilkdropFrame(dataArray, timeDataArray, activeVizMode);
+      } catch (e) {
+        console.warn("TopBar MilkDrop error:", e);
+      }
+      return;
     }
 
     // Skip heavy full-screen canvas work when visualizer is hidden (e.g. Dynamic Island / collapsed player)
     if (canvas.clientWidth === 0 || canvas.clientHeight === 0) return;
 
-    canvas.width = canvas.clientWidth;
-    canvas.height = canvas.clientHeight;
-    
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    
+    if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) {
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+    }
+
     // --- BEAT PULSE EFFECT ON IMAGE ---
     const nowImgEl = document.getElementById('nowImg');
-    // Only use the first 4 bins for TRUE sub-bass detection
     let bassSum = 0;
     for(let i=0; i<4; i++) bassSum += dataArray[i];
     const avgBass = bassSum / (4 * 255.0);
     
     if (nowImgEl) {
-      // Threshold: only pulse if bass is strong enough ( > 0.4 )
       const threshold = 0.4;
       let pulseValue = 0;
       if (avgBass > threshold) {
-        // Calculate how much it exceeds the threshold and use power to make it punchy
         pulseValue = Math.pow((avgBass - threshold) / (1.0 - threshold), 1.5);
       }
-      
-      const imgScale = 1.0 - (pulseValue * 0.12); // Back to 12% for a cleaner look
+      const imgScale = 1.0 - (pulseValue * 0.12);
       nowImgEl.style.setProperty('transform', `scale(${imgScale})`, 'important');
     }
+
+    // Delegate to Pure 2D MilkDrop Engine when selected (No GPU required)
+    const activeVizMode = (typeof getVisualizerMode === 'function') ? getVisualizerMode() : 'classic';
+    if (activeVizMode !== 'classic' && typeof window.renderMilkdropFrame === 'function') {
+      try {
+        if (timeDataArray) analyser.getByteTimeDomainData(timeDataArray);
+        window.renderMilkdropFrame(ctx, canvas, dataArray, timeDataArray, activeVizMode);
+      } catch (e) {
+        console.warn("MilkDrop frame error:", e);
+      }
+      return;
+    }
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     const bassValue = avgBass;
 
@@ -509,9 +513,9 @@ async function loadAudioOutputDevices() {
   if (!dropdown || !options || !labelEl) return;
 
   if (!isAudioOutputSwitchingSupported()) {
-    labelEl.innerText = "System (OS)";
+    labelEl.innerText = "System";
     dropdown.classList.add("dropdown-disabled");
-    if (descEl) descEl.innerText = "Managed by OS sound settings";
+    if (descEl) descEl.innerText = "Controlled by OS";
     return;
   }
 
@@ -613,9 +617,11 @@ document.addEventListener('click', () => {
   const sleepOptions = document.getElementById("sleepOptions");
   const cityOptions = document.getElementById("cityOptions");
   const audioOptions = document.getElementById("audioOutputOptions");
+  const vizDropdown = document.getElementById("vizDropdown");
   if (sleepOptions) sleepOptions.classList.remove("show");
   if (cityOptions) cityOptions.classList.remove("show");
   if (audioOptions) audioOptions.classList.remove("show");
+  if (vizDropdown) vizDropdown.classList.remove("open");
 });
 
 
@@ -705,7 +711,10 @@ if (/Mac/i.test(navigator.platform || navigator.userAgent)) {
 // Tauri Initialization
 window.windowControls = {
   minimize: async () => {
-    toggleCompactMode(true);
+    const mode = ['compact', 'island', 'topbar'].includes(appSettings.minimizeMode)
+      ? appSettings.minimizeMode
+      : 'compact';
+    await setPlayerMode(mode);
   },
   close: async () => {
     try {
@@ -745,22 +754,23 @@ window.windowControls = {
       
       const update = await window.__TAURI__.updater.check();
       if (update) {
+        setUpdateAvailableState(true, update.version);
         // Detect if portable mode
         let isPortable = false;
         try {
           isPortable = await window.__TAURI__.core.invoke('is_portable');
         } catch(err) { console.warn("Failed to detect portable mode:", err); }
 
-        btn.innerText = isPortable ? "Download Versioned" : "Update Now";
+        btn.innerText = isPortable ? "Download Update" : "Update Now";
         btn.style.background = "var(--primary-color)";
         btn.style.color = "white";
         btn.disabled = false;
         
-        // Show custom modal instead of native confirm()
         showUpdateModal(update, isPortable);
       } else {
-        btn.innerText = "Latest Version";
-        btn.style.background = "rgba(74, 222, 128, 0.2)"; // Soft green
+        setUpdateAvailableState(false, null);
+        btn.innerText = "Up to date";
+        btn.style.background = "rgba(74, 222, 128, 0.2)";
         btn.style.color = "#4ade80";
         setTimeout(() => {
           btn.innerText = "Check for Updates";
@@ -788,22 +798,33 @@ function applySettingsState() {
   if(document.getElementById("settingAOT")) document.getElementById("settingAOT").checked = settings.onTop;
   if(document.getElementById("settingNormalizer")) document.getElementById("settingNormalizer").checked = settings.normalizer;
   if(document.getElementById("settingIsland")) document.getElementById("settingIsland").checked = !!settings.island;
+  if(document.getElementById("settingTopbar")) document.getElementById("settingTopbar").checked = !!settings.topbar;
   if(document.getElementById("settingHotkeys")) document.getElementById("settingHotkeys").checked = settings.hotkeys !== false;
+  syncMinimizeModeUI();
 
   const hotkeysDesc = document.getElementById("hotkeysDesc");
   if (hotkeysDesc && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) {
-    hotkeysDesc.innerText = "⌘+⌥+P (Play), ←/→ (Station), R (Window)";
+    hotkeysDesc.innerText = "⌘+⌥+P, ←/→, R";
   }
 
-  // Toggle island-mode class
-  document.body.classList.toggle('island-mode', !!settings.island);
+  // Toggle topbar-mode & island-mode classes (mutually exclusive)
+  const topbarActive = !!settings.topbar;
+  const islandActive = !topbarActive && !!settings.island;
+
+  document.body.classList.toggle('topbar-mode', topbarActive);
+  document.body.classList.toggle('island-mode', islandActive);
 
   const pinBtn = document.getElementById("islandPinBtn");
   if (pinBtn) {
     pinBtn.classList.toggle("pinned", !!settings.islandPinned);
   }
 
-  if (settings.island) {
+  if (topbarActive) {
+    document.body.classList.remove('compact-mode', 'island-open', 'island-peeking');
+    isCompact = false;
+    isIslandOpen = false;
+    if (typeof syncTopBarUI === 'function') syncTopBarUI();
+  } else if (islandActive) {
     document.body.classList.remove('compact-mode');
     isCompact = false;
     isIslandOpen = !!settings.islandPinned;
@@ -820,23 +841,20 @@ function applySettingsState() {
 
   startSleepTimer(settings.sleep || 0);
   
-  // Call Rust to synchronize Always on Top state
+  // Call Rust to synchronize Hotkeys & Window Mode atomically
   if (window.__TAURI__) {
     window.__TAURI__.core.invoke('set_global_shortcuts', {
       enabled: settings.hotkeys !== false
     }).catch(console.error);
 
-    window.__TAURI__.core.invoke('set_always_on_top', { 
-      enabled: settings.onTop 
-    }).catch(console.error);
+    const activeMode = topbarActive
+      ? 'topbar'
+      : (islandActive ? 'island' : (isCompact ? 'compact' : 'normal'));
 
-    // Call Rust to synchronize Dynamic Island mode
-    window.__TAURI__.core.invoke('set_island_mode', {
-      enabled: !!settings.island
-    }).then(() => {
-      if (settings.island && settings.islandPinned) {
-        window.__TAURI__.core.invoke('set_island_expanded', { expanded: true }).catch(console.error);
-      }
+    window.__TAURI__.core.invoke('set_window_mode', {
+      mode: activeMode,
+      islandExpanded: !!settings.islandPinned,
+      userAot: !!settings.onTop
     }).catch(console.error);
   }
 }
@@ -847,51 +865,90 @@ function updateSettings() {
     tray: document.getElementById("settingTray").checked,
     onTop: document.getElementById("settingAOT").checked,
     normalizer: document.getElementById("settingNormalizer").checked,
-    island: document.getElementById("settingIsland") ? document.getElementById("settingIsland").checked : false,
+    topbar: !!appSettings.topbar,
+    island: !!appSettings.island,
     islandPinned: appSettings.islandPinned || false,
-    sleep: appSettings.sleep, // Kept from selectSleep
+    sleep: appSettings.sleep,
     audioOutputId: appSettings.audioOutputId || 'default',
     audioOutputLabel: appSettings.audioOutputLabel || 'Default',
     hotkeys: document.getElementById("settingHotkeys") ? document.getElementById("settingHotkeys").checked : true
   };
 
-  
   localStorage.setItem('radioSettings', JSON.stringify(appSettings));
-  
-  // Apply to window
   applySettingsState();
-  showToast("Settings saved!");
+  showToast("Saved");
 }
 
 
+function syncMinimizeModeUI() {
+  const mode = ['compact', 'island', 'topbar'].includes(appSettings.minimizeMode)
+    ? appSettings.minimizeMode
+    : 'compact';
+  const btnCompact = document.getElementById('minModeCompact');
+  const btnIsland = document.getElementById('minModeIsland');
+  const btnTopbar = document.getElementById('minModeTopbar');
+  if (btnCompact) btnCompact.classList.toggle('active', mode === 'compact');
+  if (btnIsland) btnIsland.classList.toggle('active', mode === 'island');
+  if (btnTopbar) btnTopbar.classList.toggle('active', mode === 'topbar');
+
+  const minBtn = document.getElementById('minimizeBtn');
+  if (minBtn) {
+    const labels = { compact: 'Compact', island: 'Dynamic Island', topbar: 'Top Bar' };
+    minBtn.title = `Minimize (${labels[mode]})`;
+  }
+}
+
+function setMinimizeMode(mode, silent = false) {
+  const valid = ['compact', 'island', 'topbar'].includes(mode) ? mode : 'compact';
+  appSettings.minimizeMode = valid;
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  syncMinimizeModeUI();
+  if (!silent) {
+    const labels = { compact: 'Compact', island: 'Dynamic Island', topbar: 'Top Bar' };
+    showToast(`Minimize: ${labels[valid]}`);
+  }
+}
+
 function toggleSettings() {
+  const about = document.getElementById("aboutOverlay");
+  if (about) about.classList.remove("active");
   document.getElementById("settingsOverlay").classList.toggle("active");
+}
+
+function toggleAbout(forceState) {
+  const settings = document.getElementById("settingsOverlay");
+  if (settings) settings.classList.remove("active");
+  const about = document.getElementById("aboutOverlay");
+  if (!about) return;
+  if (typeof forceState === 'boolean') {
+    about.classList.toggle("active", forceState);
+  } else {
+    about.classList.toggle("active");
+  }
 }
 
 let _pendingUpdate = null;
 async function showUpdateModal(update, isPortable = false) {
   _pendingUpdate = update;
   
-  // Make sure settings is open if we are showing the modal
-  if (!document.getElementById("settingsOverlay").classList.contains("active")) {
-    toggleSettings();
+  const about = document.getElementById("aboutOverlay");
+  if (about && !about.classList.contains("active")) {
+    toggleAbout(true);
   }
 
-  document.getElementById("updateModalVersion").innerText = `Version ${update.version} is available`;
+  document.getElementById("updateModalVersion").innerText = `v${update.version}`;
   document.getElementById("updateModalNotes").innerText = update.body || 'Bug fixes and improvements.';
   
   const installBtn = document.getElementById("updateModalInstallBtn");
   
   if (isPortable) {
-    installBtn.innerText = "Update Portable";
+    installBtn.innerText = "Download";
     installBtn.disabled = false;
     installBtn.onclick = async () => {
       try {
         installBtn.innerText = "Downloading...";
         installBtn.disabled = true;
         
-        // Fetch latest.json manually to get portable_url
-        // Using a cache-busting timestamp
         const response = await fetch('https://github.com/khoirulaksara/archradio/releases/latest/download/latest.json?t=' + Date.now());
         const data = await response.json();
         
@@ -902,19 +959,18 @@ async function showUpdateModal(update, isPortable = false) {
             filename: filename
           });
           
-          installBtn.innerText = "Downloaded!";
-          showToast(`Portable saved to same folder!`);
+          installBtn.innerText = "Downloaded";
+          showToast("Update downloaded");
           
-          // Display instruction in notes
-          document.getElementById("updateModalNotes").innerText = `New version downloaded as: ${filename}\n\nPlease close this application and run the new version.`;
+          document.getElementById("updateModalNotes").innerText = `Saved as ${filename}. Close this window and run the new file.`;
         } else {
-          throw new Error("Portable URL not found in metadata");
+          throw new Error("Portable URL not found");
         }
       } catch (e) {
         console.error("Portable download failed:", e);
-        installBtn.innerText = "Download Failed";
+        installBtn.innerText = "Retry";
         installBtn.disabled = false;
-        showToast("Download failed. Please try again or update manually.");
+        showToast("Download failed");
       }
     };
   } else {
@@ -930,14 +986,38 @@ async function showUpdateModal(update, isPortable = false) {
   document.getElementById("updateModalBackdrop").classList.add("active");
 }
 
+let hasAvailableUpdate = false;
+let availableUpdateVersion = null;
+
+function setUpdateAvailableState(available, version = null) {
+  hasAvailableUpdate = !!available;
+  availableUpdateVersion = available ? (version || null) : null;
+
+  const menuBadge = document.getElementById("updateBadge");
+  if (menuBadge) menuBadge.classList.toggle("active", hasAvailableUpdate);
+
+  const aboutPill = document.getElementById("aboutUpdatePill");
+  if (aboutPill) {
+    aboutPill.classList.toggle("active", hasAvailableUpdate);
+    if (hasAvailableUpdate) {
+      aboutPill.innerText = availableUpdateVersion ? `★ v${availableUpdateVersion} available` : "★ Update available";
+    }
+  }
+
+  const btn = document.getElementById("checkUpdateBtn");
+  if (btn && hasAvailableUpdate) {
+    btn.innerText = availableUpdateVersion ? `Update to v${availableUpdateVersion}` : "Update available";
+  }
+}
+
 async function checkUpdatesSilently() {
   if (!window.__TAURI__ || !window.__TAURI__.updater) return;
   try {
     const update = await window.__TAURI__.updater.check();
     if (update) {
-      document.getElementById("updateBadge").classList.add("active");
-      const btn = document.getElementById("checkUpdateBtn");
-      if (btn) btn.innerText = "Update Available!";
+      setUpdateAvailableState(true, update.version);
+    } else {
+      setUpdateAvailableState(false, null);
     }
   } catch (e) {
     console.warn("Silent update check failed:", e);
@@ -949,13 +1029,15 @@ async function updateAppVersion() {
   try {
     const version = await window.__TAURI__.app.getVersion();
     const display = document.getElementById("appVersionDisplay");
-    if (display) display.innerText = `Version ${version} (Tauri)`;
+    if (display) display.innerText = `v${version}`;
   } catch (e) {
     console.warn("Failed to get app version:", e);
   }
 }
 
 function restoreLastPlayed() {
+  // Never overwrite if the user already started playing a station!
+  if (playingRadio || isPlaying || !audio.paused) return;
   const saved = localStorage.getItem('lastPlayedRadio');
   if (saved) {
     try {
@@ -985,8 +1067,8 @@ function toggleExpandPlayer(e) {
     return;
   }
 
-  // Ignore clicks on buttons/inputs EXCEPT the collapse button
-  if (e && e.target.closest('button') || e && e.target.closest('input')) {
+  // Ignore clicks on buttons/inputs/dropdown EXCEPT the collapse button
+  if ((e && e.target.closest('button')) || (e && e.target.closest('input')) || (e && e.target.closest('#vizDropdown'))) {
     if (!e.target.closest('#collapseBtn')) {
       return;
     }
@@ -994,6 +1076,8 @@ function toggleExpandPlayer(e) {
   
   const cityOptions = document.getElementById("cityOptions");
   if (cityOptions) cityOptions.classList.remove("show");
+  const vizDropdown = document.getElementById("vizDropdown");
+  if (vizDropdown) vizDropdown.classList.remove("open");
 
   const player = document.getElementById("mainPlayer");
   player.classList.toggle("expanded");
@@ -1003,13 +1087,16 @@ function toggleExpandPlayer(e) {
 let isCompact = false;
 
 async function toggleCompactMode(enabled) {
-  if (enabled && appSettings.island) {
+  if (enabled && (appSettings.island || appSettings.topbar)) {
     appSettings.island = false;
+    appSettings.topbar = false;
     isIslandOpen = false;
     localStorage.setItem('radioSettings', JSON.stringify(appSettings));
-    document.body.classList.remove('island-mode', 'island-open');
+    document.body.classList.remove('island-mode', 'island-open', 'topbar-mode');
     const islandCheckbox = document.getElementById("settingIsland");
     if (islandCheckbox) islandCheckbox.checked = false;
+    const topbarCheckbox = document.getElementById("settingTopbar");
+    if (topbarCheckbox) topbarCheckbox.checked = false;
   }
   isCompact = enabled; // Update global state
   if (enabled) {
@@ -1026,20 +1113,14 @@ async function toggleCompactMode(enabled) {
     document.body.classList.remove('compact-mode');
   }
   
-  // Call the native Rust window management
+  // Call the native Rust window management atomically
   try {
-    // Invoke the Rust function we just fixed
-    await window.__TAURI__.core.invoke('set_widget_mode', { enabled: enabled });
-    
-    // If returning to normal mode, call applySettingsState again 
-    // to restore Always on Top status based on user preference
-    if (!enabled) {
-      setTimeout(() => {
-        applySettingsState();
-      }, 300);
-    }
+    await window.__TAURI__.core.invoke('set_window_mode', {
+      mode: enabled ? 'compact' : 'normal',
+      islandExpanded: false
+    });
   } catch (err) {
-    console.error("Failed to invoke set_widget_mode", err);
+    console.error("Failed to invoke set_window_mode", err);
   }
 }
 
@@ -1596,7 +1677,7 @@ async function load(page = 1, append = false) {
     const cached = !showFavoritesOnly ? getStationsFromCache(cacheKey, page, limitPerPage, searchQuery, currentCity) : null;
 
     if (cached && cached.stations.length > 0) {
-      setOfflineBanner(true, "Offline cache — API unreachable");
+      setOfflineBanner(true, "Offline cache");
       if (append) {
         const existingIds = new Set(currentRadios.map(r => r && r.id));
         const uniqueNew = cached.stations.filter(r => r && r.id && !existingIds.has(r.id));
@@ -1607,7 +1688,7 @@ async function load(page = 1, append = false) {
         currentRadios = cached.stations;
         hasMoreStations = cached.hasMore;
         renderPage();
-        showToast("API unreachable — using local cache");
+        showToast("Offline — using cache");
       }
     } else if (append) {
       hasMoreStations = false;
@@ -1620,9 +1701,9 @@ async function load(page = 1, append = false) {
         : '';
       listEl.innerHTML = `
         <div class="loading" style="color:#ef4444; padding: 0 16px; text-align: center;">
-          <div style="font-weight: 600;">Error loading stations</div>
+          <div style="font-weight: 600;">Failed to load stations</div>
           <div style="font-size:11px; opacity:0.75; margin-top:6px; word-break: break-word;">${safeErr}</div>
-          <div style="font-size:10px; opacity:0.55; margin-top:4px; color: var(--text-muted);">Check internet connection or DNS/VPN</div>
+          <div style="font-size:10px; opacity:0.55; margin-top:4px; color: var(--text-muted);">Check your connection</div>
           <div style="margin-top:14px;">
             <button class="page-btn" onclick="isLoadingStations=false; load(1, false)">Retry</button>${favBtnHtml}
           </div>
@@ -1768,7 +1849,7 @@ function renderPage() {
   updateFavoritesCountBadge();
 
   if (!Array.isArray(currentRadios) || currentRadios.length === 0) {
-    list.innerHTML = `<div class="loading">${showFavoritesOnly ? "No favorites yet — tap ♥ on any station" : "No stations found"}</div>`;
+    list.innerHTML = `<div class="loading">${showFavoritesOnly ? "No favorites yet" : "No stations found"}</div>`;
     return;
   }
 
@@ -1957,8 +2038,10 @@ function changeVolume(val) {
   localStorage.setItem('radioVolume', val);
   const mainVol = document.getElementById('volSlider');
   const islandVol = document.getElementById('islandVolSlider');
+  const topbarVol = document.getElementById('topbarVolSlider');
   if (mainVol && mainVol.value != val) mainVol.value = val;
   if (islandVol && islandVol.value != val) islandVol.value = val;
+  if (topbarVol && topbarVol.value != val) topbarVol.value = val;
 }
 
 let errorTimeout = null;
@@ -2008,23 +2091,14 @@ function showToast(message, duration = 3000) {
 async function resetStationStatus() {
     const confirmed = await showConfirm(
         "Reset Cache", 
-        "Reset online/offline status for all stations? Your favorites list will remain safe."
+        "Clear station status cache? Favorites are kept."
     );
     
     if (confirmed) {
-        // 1. Empty the status object
         stationStatus = {}; 
-        
-        // 2. Clear from persistent storage
         localStorage.removeItem('stationStatus'); 
-        
-        // 3. Re-render list (IMPORTANT: so red/green dots become gray)
         renderPage(); 
-        
-        showToast("Status cache has been reset!");
-        
-        // Optional: Close settings overlay after reset
-        // toggleSettings(); 
+        showToast("Cache cleared");
     }
 }
 
@@ -2034,23 +2108,17 @@ async function resetStationStatus() {
 function tryNextStream() {
   if (!playingRadio || !playingRadio.streams || playingRadio.currentStreamIndex >= playingRadio.streams.length - 1) {
     console.log("All streams failed, skipping station...");
-    
-    // Don't mark offline immediately, might be transient
-    // setStationStatus(playingRadio.id, 0);
-
     isPlaying = false
 
-    document.getElementById("nowSubtitle").innerText = "Error playing stream, skipping..."
+    document.getElementById("nowSubtitle").innerText = "Stream unavailable"
     updatePlayerUI()
     
     clearTimeout(errorTimeout);
     errorTimeout = setTimeout(() => {
-      // Check again if we are still not playing before skipping
       if (!isPlaying) {
-        console.log("Still not playing after grace period, skipping...");
         next();
       }
-    }, 15000); // Wait 15s after all streams "failed" before skipping station
+    }, 15000);
     return;
 
   }
@@ -2058,7 +2126,7 @@ function tryNextStream() {
   playingRadio.currentStreamIndex++;
   const nextUrl = playingRadio.streams[playingRadio.currentStreamIndex].url;
   console.log(`Trying backup stream #${playingRadio.currentStreamIndex}: ${nextUrl}`);
-  document.getElementById("nowSubtitle").innerText = "Switching to backup...";
+  document.getElementById("nowSubtitle").innerText = "Switching stream...";
   
   // Support HLS in fallback
   if (hls) { hls.destroy(); hls = null; }
@@ -2218,11 +2286,11 @@ function updatePlayerUI() {
     document.getElementById("expandedBg").style.backgroundImage = `url(${imgSrc})`;
     
     if (document.getElementById("nowSubtitle").innerText !== "Connecting..." && 
-        !document.getElementById("nowSubtitle").innerText.startsWith("Error")) {
-      const statusText = isPlaying ? "Now playing" : "Paused";
-      document.getElementById("nowSubtitle").innerHTML = `<span>• Arch Radio • ${statusText}</span>`;
+        !document.getElementById("nowSubtitle").innerText.startsWith("Stream")) {
+      const statusText = isPlaying ? "Live" : "Paused";
+      document.getElementById("nowSubtitle").innerHTML = `<span>${statusText}</span>`;
       if (isPlaying) {
-        updateTrayMarquee(playingRadio.name, "Now playing");
+        updateTrayMarquee(playingRadio.name, "Live");
       }
     }
     
@@ -2231,7 +2299,7 @@ function updatePlayerUI() {
     if (recBtn) {
       recBtn.style.display = "flex";
       recBtn.classList.toggle("recording", isRecording);
-      recBtn.title = isRecording ? "Stop Recording" : "Record Stream";
+      recBtn.title = isRecording ? "Stop Recording" : "Record";
     }
 
     const favBtn = document.getElementById("nowFavBtn");
@@ -2261,11 +2329,12 @@ function updatePlayerUI() {
     bar.style.animationPlayState = isPlaying ? 'running' : 'paused';
   });
 
-  // Sync Tray Playback Status & Dynamic Island
+  // Sync Tray Playback Status, Dynamic Island & Top Bar
   if (window.__TAURI__) {
     window.__TAURI__.core.invoke('update_tray_playback', { playing: isPlaying }).catch(() => {});
   }
   syncDynamicIslandUI();
+  if (typeof syncTopBarUI === 'function') syncTopBarUI();
 
   // Poll metadata with a slight delay if it's the first time
   clearTimeout(metadataTimeout);
@@ -2281,15 +2350,14 @@ async function pollMetadata() {
   try {
     const meta = await window.__TAURI__.core.invoke('fetch_metadata', { url: playingRadio.stream });
     if (meta && isPlaying) {
-      const fullText = `• Arch Radio • ${meta}`;
-      const displayStr = `${fullText} &nbsp;&nbsp;&nbsp;&nbsp; ${fullText} &nbsp;&nbsp;&nbsp;&nbsp;`;
+      const displayStr = `${meta} &nbsp;&nbsp;&nbsp;&nbsp; ${meta} &nbsp;&nbsp;&nbsp;&nbsp;`;
       const subtitleEl = document.getElementById("nowSubtitle");
       
-      // Always use marquee-content regardless of length
       subtitleEl.innerHTML = `<span class="marquee-content">${displayStr}</span>`;
       
       updateTrayMarquee(playingRadio.name, meta);
       syncDynamicIslandUI(meta);
+      if (typeof syncTopBarUI === 'function') syncTopBarUI(meta);
 
       // Sync with Rust SMTC (Debounced)
       updateSMTC(meta, playingRadio.name, playingRadio.logo);
@@ -2382,38 +2450,100 @@ audio.onended = () => { next(); }
 
 // Initialize settings and window state on load
 setTimeout(() => {
-  if (window.__TAURI__) {
-    if (appSettings.island) {
-      applySettingsState();
-    } else {
-      // Set normal mode first, then apply settings (AOT, etc)
-      window.__TAURI__.core.invoke('set_widget_mode', { enabled: false })
-        .then(() => {
-          applySettingsState();
-        });
-    }
-  } else {
-    applySettingsState();
-  }
+  applySettingsState();
 }, 150);
 
 
+
+// Restore last played immediately on load (before user clicks play)
+restoreLastPlayed();
 
 // Init Updater - check silently on startup
 setTimeout(() => {
   updateAppVersion();
   checkUpdatesSilently();
-  restoreLastPlayed();
 }, 5000);
 
 // Emergency reset on load
 document.getElementById("settingsOverlay").classList.remove("active");
+const _initAbout = document.getElementById("aboutOverlay");
+if (_initAbout) _initAbout.classList.remove("active");
 document.getElementById("mainPlayer").classList.remove("expanded");
 
 updateFavoritesCountBadge();
 initGeolocation();
 
-// Disable Context Menu
+// Unified Player Mode Switcher ('normal' | 'topbar' | 'island' | 'compact')
+function getCurrentPlayerMode() {
+  if (appSettings.topbar || document.body.classList.contains('topbar-mode')) return 'topbar';
+  if (appSettings.island || document.body.classList.contains('island-mode')) return 'island';
+  if (isCompact || document.body.classList.contains('compact-mode')) return 'compact';
+  return 'normal';
+}
+
+async function setPlayerMode(mode) {
+  const target = ['normal', 'topbar', 'island', 'compact'].includes(mode) ? mode : 'normal';
+  const current = getCurrentPlayerMode();
+  if (target === current) return;
+
+  if (target !== 'normal') {
+    const s = document.getElementById('settingsOverlay');
+    if (s) s.classList.remove('active');
+    const a = document.getElementById('aboutOverlay');
+    if (a) a.classList.remove('active');
+  }
+  if (target !== 'topbar' && typeof setTopBarPickerOpen === 'function') {
+    setTopBarPickerOpen(false);
+  }
+
+  if (target === 'compact') {
+    await toggleCompactMode(true);
+    return;
+  }
+
+  // Exit compact cleanly if active before switching to normal / topbar / island
+  if (isCompact || document.body.classList.contains('compact-mode')) {
+    isCompact = false;
+    document.body.classList.remove('compact-mode');
+  }
+
+  if (target === 'topbar') {
+    if (typeof toggleTopBarMode === 'function') toggleTopBarMode(true);
+  } else if (target === 'island') {
+    toggleIslandMode(true);
+  } else {
+    appSettings.topbar = false;
+    appSettings.island = false;
+    isIslandOpen = false;
+    localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+    document.body.classList.remove('topbar-mode', 'island-mode', 'island-open', 'island-peeking', 'compact-mode');
+    applySettingsState();
+  }
+}
+
+let isAppMenuOpen = false;
+async function openAppMenu(e) {
+  if (e) e.stopPropagation();
+  if (!window.__TAURI__ || !window.__TAURI__.core) return;
+  if (typeof setTopBarPickerOpen === 'function' && document.body.classList.contains('topbar-picker-open')) {
+    setTopBarPickerOpen(false);
+  }
+  isAppMenuOpen = true;
+  try {
+    await window.__TAURI__.core.invoke('show_context_menu', {
+      currentMode: getCurrentPlayerMode(),
+      isPlaying: !!isPlaying,
+      hasUpdate: !!hasAvailableUpdate,
+      updateVersion: availableUpdateVersion
+    });
+  } catch (err) {
+    console.error(err);
+  } finally {
+    setTimeout(() => { isAppMenuOpen = false; }, 120);
+  }
+}
+
+// Disable Right-Click Context Menu
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 // Disable DevTools shortcuts
@@ -2423,17 +2553,49 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.key === 'U') e.preventDefault();
 });
 
-// Handle Tray Events
+// Handle Tray & Context Menu Events
 if (window.__TAURI__ && window.__TAURI__.event) {
   window.__TAURI__.event.listen('tray-play-pause', () => toggle());
   window.__TAURI__.event.listen('tray-next', () => next());
   window.__TAURI__.event.listen('tray-prev', () => prev());
+  window.__TAURI__.event.listen('ctx-set-mode', (event) => {
+    setPlayerMode(event.payload);
+  });
+  window.__TAURI__.event.listen('ctx-open-settings', async () => {
+    if (getCurrentPlayerMode() !== 'normal') {
+      await setPlayerMode('normal');
+    }
+    const overlay = document.getElementById('settingsOverlay');
+    if (overlay && !overlay.classList.contains('active')) {
+      toggleSettings();
+    }
+  });
+  window.__TAURI__.event.listen('ctx-open-about', async () => {
+    if (getCurrentPlayerMode() !== 'normal') {
+      await setPlayerMode('normal');
+    }
+    toggleAbout(true);
+  });
   window.__TAURI__.event.listen('tray-toggle-compact', () => {
     const isNowCompact = document.body.classList.contains('compact-mode');
-    toggleCompactMode(!isNowCompact);
+    setPlayerMode(isNowCompact ? 'normal' : 'compact');
   });
   window.__TAURI__.event.listen('tray-toggle-island', () => {
-    toggleIslandMode(!appSettings.island);
+    setPlayerMode(appSettings.island ? 'normal' : 'island');
+  });
+  window.__TAURI__.event.listen('tray-toggle-topbar', () => {
+    setPlayerMode(appSettings.topbar ? 'normal' : 'topbar');
+  });
+
+  window.__TAURI__.event.listen('picker-play-station', (event) => {
+    if (event.payload) play(event.payload);
+  });
+  window.__TAURI__.event.listen('picker-toggle-favorite', (event) => {
+    if (event.payload) toggleFavorite(null, event.payload);
+  });
+  window.__TAURI__.event.listen('picker-closed', () => {
+    if (typeof isTopBarPickerOpen !== 'undefined') isTopBarPickerOpen = false;
+    document.body.classList.remove('topbar-picker-open');
   });
 
   // SMTC Events
@@ -2446,7 +2608,7 @@ if (window.__TAURI__ && window.__TAURI__.event) {
   window.__TAURI__.event.listen('recording-ended', () => {
     if (isRecording && recordingMode === 'rust') {
       resetRecordingUI();
-      showToast("Recording saved (stream ended)");
+      showToast("Recording saved");
     }
   });
 }
@@ -2488,6 +2650,11 @@ function updateRecordingTimerUI() {
     islandRec.innerText = el.innerText;
     islandRec.style.display = "block";
   }
+  const topbarRec = document.getElementById("topbarRecTimer");
+  if (topbarRec) {
+    topbarRec.innerText = el.innerText.replace('● REC ', '');
+    topbarRec.style.display = "inline";
+  }
 }
 
 function resetRecordingUI() {
@@ -2502,15 +2669,25 @@ function resetRecordingUI() {
     islandRec.style.display = "none";
     islandRec.innerText = "";
   }
+  const topbarRec = document.getElementById("topbarRecTimer");
+  if (topbarRec) {
+    topbarRec.style.display = "none";
+    topbarRec.innerText = "";
+  }
   const recBtn = document.getElementById("recBtn");
   if (recBtn) {
     recBtn.classList.remove("recording");
-    recBtn.title = "Record Stream";
+    recBtn.title = "Record";
   }
   const islandRecBtn = document.getElementById("islandRecBtn");
   if (islandRecBtn) {
     islandRecBtn.classList.remove("recording");
-    islandRecBtn.title = "Record Stream";
+    islandRecBtn.title = "Record";
+  }
+  const topbarRecBtn = document.getElementById("topbarRecBtn");
+  if (topbarRecBtn) {
+    topbarRecBtn.classList.remove("recording");
+    topbarRecBtn.title = "Record";
   }
   document.body.classList.remove("is-recording");
 }
@@ -2526,7 +2703,7 @@ async function toggleRecording(e) {
 
 async function startRecording() {
   if (!playingRadio || !playingRadio.stream) {
-    showToast("Play a station first to record");
+    showToast("Play a station first");
     return;
   }
 
@@ -2546,7 +2723,7 @@ async function startRecording() {
       updateRecordingTimerUI();
       recordingTimerInterval = setInterval(updateRecordingTimerUI, 1000);
       updatePlayerUI();
-      showToast("Recording started!");
+      showToast("Recording started");
       return;
     } catch (err) {
       console.error("Direct stream recording failed:", err);
@@ -2559,7 +2736,7 @@ async function startRecording() {
   try {
     initAudioGraph();
     if (!audioCtx || !source || typeof MediaRecorder === 'undefined') {
-      showToast("Recording not supported for this stream");
+      showToast("Recording unavailable");
       return;
     }
     if (audioCtx.state === 'suspended') await audioCtx.resume();
@@ -2586,7 +2763,7 @@ async function startRecording() {
     updateRecordingTimerUI();
     recordingTimerInterval = setInterval(updateRecordingTimerUI, 1000);
     updatePlayerUI();
-    showToast("Recording HLS stream...");
+    showToast("Recording started");
   } catch (err) {
     console.error("HLS recording failed:", err);
     showToast(`Record failed: ${formatErrorMessage(err)}`);
@@ -2691,7 +2868,7 @@ async function exportFavorites() {
         content: payload,
         filename
       });
-      showToast(`Exported ${favorites.length} favorites to Downloads!`);
+      showToast(`Exported ${favorites.length} favorites`);
       return;
     } catch (err) {
       console.error("Native export failed, falling back to browser download:", err);
@@ -2705,7 +2882,7 @@ async function exportFavorites() {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
-  showToast(`Exported ${favorites.length} favorites!`);
+  showToast(`Exported ${favorites.length} favorites`);
 }
 
 function triggerImportFavorites() {
@@ -2756,13 +2933,13 @@ function handleImportFavoritesFile(event) {
           renderPage();
         }
         updatePlayerUI();
-        showToast(`Imported ${addedCount} new favorite${addedCount > 1 ? 's' : ''}!`);
+        showToast(`Imported ${addedCount} favorites`);
       } else {
-        showToast("All favorites already exist");
+        showToast("No new favorites");
       }
     } catch (err) {
       console.error("Import favorites failed:", err);
-      showToast("Failed to parse JSON file");
+      showToast("Invalid JSON file");
     }
   };
   reader.readAsText(file);
@@ -2810,7 +2987,7 @@ function syncDynamicIslandUI(liveMeta = null) {
 
     const subText = (isPlaying && lastIslandMeta)
       ? lastIslandMeta
-      : (isPlaying ? "Live • Now playing" : "Paused");
+      : (isPlaying ? "Live" : "Paused");
     if (pillSub) pillSub.innerText = subText;
     if (expSub) expSub.innerText = subText;
 
@@ -2825,7 +3002,7 @@ function syncDynamicIslandUI(liveMeta = null) {
     if (pillTitle) pillTitle.innerText = "Arch Radio";
     if (pillSub) pillSub.innerText = "Select a station";
     if (expTitle) expTitle.innerText = "Not playing";
-    if (expSub) expSub.innerText = "Open full window to pick a station";
+    if (expSub) expSub.innerText = "Select a station";
   }
 
   if (islandPlayBtn) {
@@ -2836,7 +3013,7 @@ function syncDynamicIslandUI(liveMeta = null) {
 
   if (islandRecBtn) {
     islandRecBtn.classList.toggle("recording", isRecording);
-    islandRecBtn.title = isRecording ? "Stop Recording" : "Record Stream";
+    islandRecBtn.title = isRecording ? "Stop Recording" : "Record";
   }
   document.body.classList.toggle("is-recording", isRecording);
 
@@ -2849,6 +3026,9 @@ function toggleIslandMode(enabled) {
   if (enabled) {
     const settingsOverlay = document.getElementById("settingsOverlay");
     if (settingsOverlay) settingsOverlay.classList.remove("active");
+    appSettings.topbar = false;
+    const tb = document.getElementById("settingTopbar");
+    if (tb) tb.checked = false;
   }
   appSettings.island = !!enabled;
   const checkbox = document.getElementById("settingIsland");
@@ -2950,7 +3130,7 @@ document.addEventListener('mouseleave', handleIslandPointerLeave);
 
 window.addEventListener('blur', () => {
   if (appSettings.island) {
-    if (appSettings.islandPinned) return;
+    if (appSettings.islandPinned || isAppMenuOpen) return;
     if (islandHoverTimeout) clearTimeout(islandHoverTimeout);
     setIslandExpandedState(false);
   }
