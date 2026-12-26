@@ -335,6 +335,124 @@
       50% { height: 14px; }
     }
 
+    /* Live Animated WebP & Real Screenshots Showcase */
+    .preview-topbar {
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+      line-height: 0;
+    }
+
+    .preview-topbar img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .preview-island {
+      width: 100%;
+      max-width: 360px;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+      line-height: 0;
+    }
+
+    .preview-island img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .preview-frame {
+      width: 100%;
+      max-width: 310px;
+      border-radius: 24px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+      background: rgba(6, 8, 16, 0.9);
+      line-height: 0;
+    }
+
+    .preview-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 23px;
+    }
+
+    .screens-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .screen-card {
+      padding: 10px;
+      border-radius: 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      cursor: zoom-in;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease;
+    }
+
+    .screen-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(255, 255, 255, 0.26);
+    }
+
+    .screen-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 16px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+    }
+
+    .screen-caption {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(4, 6, 14, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      cursor: zoom-out;
+    }
+
+    .lightbox.open {
+      display: flex;
+    }
+
+    .lightbox img {
+      max-width: min(92vw, 420px);
+      max-height: 88vh;
+      border-radius: 22px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.7);
+    }
+
+    @media (max-width: 820px) {
+      .screens-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
     /* Interactive Mini App Card Preview */
     .demo-app {
       width: 100%;
@@ -626,6 +744,7 @@
         <span class="version-pill" id="navVersion">v26.12.49</span>
       </a>
       <div class="nav-links">
+        <a href="#screens" class="nav-link hide-sm">Screens</a>
         <a href="#features" class="nav-link hide-sm">Features</a>
         <a href="#download" class="nav-link hide-sm">Download</a>
         <a href="https://github.com/khoirulaksara/archradio" target="_blank" rel="noopener" class="nav-link">GitHub</a>
@@ -662,39 +781,42 @@
 
       <!-- Preview -->
       <div class="showcase">
-        <div class="demo-island glass" title="Hover to expand">
-          <img src="icon.png" alt="Station" />
-          <div class="demo-island-text">
-            <div class="demo-island-title">Prambors FM Jakarta</div>
-            <div class="demo-island-sub">Live</div>
-          </div>
-          <div class="demo-eq" aria-hidden="true">
-            <span></span><span></span><span></span><span></span>
-          </div>
+        <div class="preview-topbar">
+          <img src="assets/top-bar.png" alt="Arch Radio Top Bar Mode" loading="eager" />
         </div>
 
-        <div class="demo-app glass" id="demoApp">
-          <div class="demo-row active">
-            <span class="demo-dot"></span>
-            <span>Prambors FM</span>
-            <span class="demo-city">Jakarta</span>
-          </div>
-          <div class="demo-row">
-            <span class="demo-dot"></span>
-            <span>Hard Rock FM</span>
-            <span class="demo-city">Bandung</span>
-          </div>
-          <div class="demo-row">
-            <span class="demo-dot"></span>
-            <span>Swaragama FM</span>
-            <span class="demo-city">Yogyakarta</span>
-          </div>
+        <div class="preview-island">
+          <img src="assets/island.png" alt="Arch Radio Dynamic Island Mode" loading="eager" />
         </div>
 
-        <div class="demo-theme-bar" role="group" aria-label="Theme">
-          <button class="demo-theme-btn active" onclick="setDemoTheme('dark', this)">Dark</button>
-          <button class="demo-theme-btn" onclick="setDemoTheme('light', this)">Light</button>
-          <button class="demo-theme-btn" onclick="setDemoTheme('oled', this)">OLED</button>
+        <div class="preview-frame">
+          <img src="preview.webp" alt="Arch Radio Live Preview" loading="eager" />
+        </div>
+      </div>
+    </section>
+
+    <section id="screens">
+      <div class="section-head">
+        <h2>Screens</h2>
+        <p>Clean Liquid Glass interface in Dark, Light, and OLED themes.</p>
+      </div>
+
+      <div class="screens-grid">
+        <div class="screen-card glass" onclick="openLightbox('assets/list-stations.png', 'Stations')">
+          <img src="assets/list-stations.png" alt="Stations" loading="lazy" />
+          <span class="screen-caption">Stations</span>
+        </div>
+        <div class="screen-card glass" onclick="openLightbox('assets/single-player.png', 'Visualizer')">
+          <img src="assets/single-player.png" alt="Visualizer" loading="lazy" />
+          <span class="screen-caption">Visualizer</span>
+        </div>
+        <div class="screen-card glass" onclick="openLightbox('assets/settings.png', 'Settings')">
+          <img src="assets/settings.png" alt="Settings" loading="lazy" />
+          <span class="screen-caption">Settings</span>
+        </div>
+        <div class="screen-card glass" onclick="openLightbox('assets/about.png', 'About')">
+          <img src="assets/about.png" alt="About" loading="lazy" />
+          <span class="screen-caption">About</span>
         </div>
       </div>
     </section>
@@ -727,7 +849,7 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
           </div>
           <h3>Ambient &amp; Visualizers</h3>
-          <p>Layer Rain, Vinyl, or Warm noise over radio, plus 2D MilkDrop-style visualizers.</p>
+          <p>Layer Rain, Vinyl, or Warm noise over radio, plus 2D visualizers (Bars, Vortex, Kaleido, Ribbon, Warp) and custom .milk presets.</p>
         </div>
 
         <div class="card glass">
@@ -822,15 +944,28 @@
     </div>
   </footer>
 
+  <div class="lightbox" id="lightbox" onclick="closeLightbox()">
+    <img id="lightboxImg" alt="Preview" />
+  </div>
+
   <script>
-    function setDemoTheme(theme, btn) {
-      const app = document.getElementById('demoApp');
-      app.classList.remove('light', 'oled');
-      if (theme === 'light') app.classList.add('light');
-      if (theme === 'oled') app.classList.add('oled');
-      document.querySelectorAll('.demo-theme-btn').forEach((b) => b.classList.remove('active'));
-      if (btn) btn.classList.add('active');
+    function openLightbox(src, alt) {
+      const lb = document.getElementById('lightbox');
+      const img = document.getElementById('lightboxImg');
+      if (!lb || !img) return;
+      img.src = src;
+      img.alt = alt || 'Preview';
+      lb.classList.add('open');
     }
+
+    function closeLightbox() {
+      const lb = document.getElementById('lightbox');
+      if (lb) lb.classList.remove('open');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeLightbox();
+    });
 
     function copyMacFix() {
       const cmd = 'xattr -cr "/Applications/Arch Radio.app"';

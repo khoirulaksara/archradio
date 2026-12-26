@@ -23,13 +23,22 @@ Desktop radio player for Indonesian stations on **Windows** and **macOS**, built
 ## Preview
 
 <p align="center">
-  <img src="assets/Screenshot 2026-04-29 131214.png" width="80%" />
+  <img src="assets/top-bar.png" alt="Top Bar Mode" width="100%" />
 </p>
 
 <p align="center">
-  <img src="assets/Screenshot 2026-04-29 131229.png" width="30%" />
-  <img src="assets/Screenshot 2026-04-29 131236.png" width="30%" />
-  <img src="assets/Screenshot 2026-04-29 131248.png" width="30%" />
+  <img src="assets/island.png" alt="Dynamic Island Mode" width="360" />
+</p>
+
+<p align="center">
+  <img src="assets/preview.webp" alt="Arch Radio Live Preview" width="300" />
+</p>
+
+<p align="center">
+  <img src="assets/list-stations.png" alt="Stations" width="23%" />
+  <img src="assets/single-player.png" alt="Visualizer" width="23%" />
+  <img src="assets/settings.png" alt="Settings" width="23%" />
+  <img src="assets/about.png" alt="About" width="23%" />
 </p>
 
 ## Download
