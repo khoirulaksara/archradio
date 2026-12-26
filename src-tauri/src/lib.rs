@@ -7,6 +7,7 @@ pub mod smtc;
 pub mod recorder;
 pub mod appbar;
 pub mod presets;
+pub mod thumbbar;
 
 
 use tauri::{
@@ -146,6 +147,7 @@ struct AppState {
     tray_menu: Mutex<Option<Menu<tauri::Wry>>>,
     last_picker_open: Mutex<Option<std::time::Instant>>,
     last_picker_hide: Mutex<Option<std::time::Instant>>,
+    picker_mode: Mutex<String>,
     mode_seq: Arc<AtomicU64>,
 }
 
@@ -387,11 +389,13 @@ async fn set_window_mode(
             });
         }
         _ => {
+            let app_for_tb = window.app_handle().clone();
             let _ = window.run_on_main_thread(move || {
                 appbar::unregister_top_appbar_for(&w);
                 let (x, y, bw, bh) = compute_normal_bounds(&w, saved_pos);
                 apply_exact_bounds_on_main(&w, x, y, bw, bh, user_aot, false, 24.0);
                 schedule_bounds_verify(w, seq_counter, seq, x, y, bw, bh, user_aot, false, 24.0);
+                thumbbar::refresh(&app_for_tb);
             });
         }
     }
@@ -496,9 +500,10 @@ async fn toggle_station_picker(
     };
 
     let currently_visible = picker.is_visible().unwrap_or(false);
+    let current_kind = state.picker_mode.lock().unwrap().clone();
 
-    // If user clicked toggle button right after blur auto-hid the picker, stay closed
-    if open.is_none() && !currently_visible {
+    // If user clicked toggle button right after blur auto-hid the SAME picker view, stay closed
+    if open.is_none() && !currently_visible && current_kind == "stations" {
         if let Some(hidden_at) = *state.last_picker_hide.lock().unwrap() {
             if hidden_at.elapsed() < std::time::Duration::from_millis(350) {
                 let _ = app.emit_to("main", "picker-closed", ());
@@ -507,9 +512,13 @@ async fn toggle_station_picker(
         }
     }
 
-    let should_open = open.unwrap_or(!currently_visible);
+    let should_open = match open {
+        Some(v) => v,
+        None => !currently_visible || current_kind != "stations",
+    };
 
     if should_open {
+        *state.picker_mode.lock().unwrap() = "stations".to_string();
         *state.last_picker_open.lock().unwrap() = Some(std::time::Instant::now());
         let app_c = app.clone();
         let picker_c = picker.clone();
@@ -525,6 +534,216 @@ async fn toggle_station_picker(
     }
 
     Ok(should_open)
+}
+
+fn position_topbar_menu_window(app: &tauri::AppHandle, picker: &tauri::WebviewWindow, current_mode: &str) {
+    let (mon_x, mon_y, mon_w, scale) = app
+        .get_webview_window("main")
+        .and_then(|m| m.primary_monitor().ok().flatten())
+        .or_else(|| picker.primary_monitor().ok().flatten())
+        .map(|mon| {
+            #[cfg(target_os = "macos")]
+            let (pos, size) = (mon.work_area().position, mon.work_area().size);
+            #[cfg(not(target_os = "macos"))]
+            let (pos, size) = (*mon.position(), *mon.size());
+            (pos.x, pos.y, size.width as i32, mon.scale_factor())
+        })
+        .unwrap_or((0, 0, 1920, 1.0));
+
+    let w = (214.0 * scale).round() as u32;
+    let h = (306.0 * scale).round() as u32;
+
+    let (x, y) = if current_mode == "topbar" {
+        let rx = mon_x + mon_w - w as i32 - (8.0 * scale).round() as i32;
+        let ry = mon_y + (36.0 * scale).round() as i32;
+        (rx, ry)
+    } else if let Some(main_win) = app.get_webview_window("main") {
+        let pos = main_win.outer_position().unwrap_or(tauri::PhysicalPosition::new(mon_x, mon_y));
+        let size = main_win.outer_size().unwrap_or(tauri::PhysicalSize::new(320, 152));
+        let pad = (8.0 * scale).round() as i32;
+        let min_x = mon_x + pad;
+        let max_x = (mon_x + mon_w - w as i32 - pad).max(min_x);
+        let rx = (pos.x + size.width as i32 - w as i32).clamp(min_x, max_x);
+        let ry = pos.y + size.height as i32 + (6.0 * scale).round() as i32;
+        (rx, ry)
+    } else {
+        (mon_x + mon_w - w as i32 - (8.0 * scale).round() as i32, mon_y + (42.0 * scale).round() as i32)
+    };
+
+    let _ = picker.set_decorations(false);
+    let _ = picker.set_shadow(false);
+    let _ = picker.set_skip_taskbar(true);
+    let _ = picker.set_always_on_top(true);
+    let _ = picker.set_size(tauri::PhysicalSize::new(w, h));
+    let _ = picker.set_position(tauri::PhysicalPosition::new(x, y));
+}
+
+#[tauri::command]
+async fn toggle_topbar_menu(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    open: Option<bool>,
+    current_mode: String,
+    is_playing: bool,
+    has_update: Option<bool>,
+    update_version: Option<String>,
+) -> Result<bool, String> {
+    let picker = match app.get_webview_window("picker") {
+        Some(p) => p,
+        None => return Err("Picker window not found".into()),
+    };
+
+    let currently_visible = picker.is_visible().unwrap_or(false);
+    let current_kind = state.picker_mode.lock().unwrap().clone();
+
+    if open.is_none() && !currently_visible && current_kind == "menu" {
+        if let Some(hidden_at) = *state.last_picker_hide.lock().unwrap() {
+            if hidden_at.elapsed() < std::time::Duration::from_millis(350) {
+                return Ok(false);
+            }
+        }
+    }
+
+    let should_open = match open {
+        Some(v) => v,
+        None => !currently_visible || current_kind != "menu",
+    };
+
+    if should_open {
+        *state.picker_mode.lock().unwrap() = "menu".to_string();
+        *state.last_picker_open.lock().unwrap() = Some(std::time::Instant::now());
+        let app_c = app.clone();
+        let picker_c = picker.clone();
+        let mode_c = current_mode.clone();
+        let _ = picker.run_on_main_thread(move || {
+            position_topbar_menu_window(&app_c, &picker_c, &mode_c);
+            let _ = picker_c.unminimize();
+            let _ = picker_c.show();
+            let _ = picker_c.set_focus();
+        });
+        let payload = serde_json::json!({
+            "mode": current_mode,
+            "isPlaying": is_playing,
+            "hasUpdate": has_update.unwrap_or(false),
+            "updateVersion": update_version.unwrap_or_default(),
+            "attached": current_mode == "topbar"
+        });
+        let _ = app.emit_to("picker", "picker-show-menu", payload);
+    } else {
+        hide_picker_window(&app);
+    }
+
+    Ok(should_open)
+}
+
+#[tauri::command]
+fn picker_menu_action(app: tauri::AppHandle, action: String) {
+    hide_picker_window(&app);
+    let _ = app.emit_to("main", "picker-menu-action", action);
+}
+
+fn position_viz_picker_window(app: &tauri::AppHandle, picker: &tauri::WebviewWindow, current_mode: &str, anchor_x: Option<i32>) {
+    let (mon_x, mon_y, mon_w, scale) = app
+        .get_webview_window("main")
+        .and_then(|m| m.primary_monitor().ok().flatten())
+        .or_else(|| picker.primary_monitor().ok().flatten())
+        .map(|mon| {
+            #[cfg(target_os = "macos")]
+            let (pos, size) = (mon.work_area().position, mon.work_area().size);
+            #[cfg(not(target_os = "macos"))]
+            let (pos, size) = (*mon.position(), *mon.size());
+            (pos.x, pos.y, size.width as i32, mon.scale_factor())
+        })
+        .unwrap_or((0, 0, 1920, 1.0));
+
+    let w = (216.0 * scale).round() as u32;
+    let h = (300.0 * scale).round() as u32;
+    let pad = (8.0 * scale).round() as i32;
+    let min_x = mon_x + pad;
+    let max_x = (mon_x + mon_w - w as i32 - pad).max(min_x);
+
+    let (x, y) = if current_mode == "topbar" {
+        let raw_x = match anchor_x {
+            Some(ax) => mon_x + (ax as f64 * scale).round() as i32 - (w as i32 / 2),
+            None => mon_x + ((mon_w - w as i32) / 2),
+        };
+        (raw_x.clamp(min_x, max_x), mon_y + (36.0 * scale).round() as i32)
+    } else if let Some(main_win) = app.get_webview_window("main") {
+        let pos = main_win.outer_position().unwrap_or(tauri::PhysicalPosition::new(mon_x, mon_y));
+        let size = main_win.outer_size().unwrap_or(tauri::PhysicalSize::new(320, 152));
+        let raw_x = match anchor_x {
+            Some(ax) => pos.x + (ax as f64 * scale).round() as i32 - (w as i32 / 2),
+            None => pos.x + ((size.width as i32 - w as i32) / 2),
+        };
+        (raw_x.clamp(min_x, max_x), pos.y + size.height as i32 + (6.0 * scale).round() as i32)
+    } else {
+        (min_x, mon_y + (42.0 * scale).round() as i32)
+    };
+
+    let _ = picker.set_decorations(false);
+    let _ = picker.set_shadow(false);
+    let _ = picker.set_skip_taskbar(true);
+    let _ = picker.set_always_on_top(true);
+    let _ = picker.set_size(tauri::PhysicalSize::new(w, h));
+    let _ = picker.set_position(tauri::PhysicalPosition::new(x, y));
+}
+
+#[tauri::command]
+async fn toggle_viz_picker(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    open: Option<bool>,
+    current_mode: String,
+    anchor_x: Option<i32>,
+    payload: serde_json::Value,
+) -> Result<bool, String> {
+    let picker = match app.get_webview_window("picker") {
+        Some(p) => p,
+        None => return Err("Picker window not found".into()),
+    };
+
+    let currently_visible = picker.is_visible().unwrap_or(false);
+    let current_kind = state.picker_mode.lock().unwrap().clone();
+
+    let should_open = match open {
+        Some(v) => v,
+        None => !currently_visible || current_kind != "viz",
+    };
+
+    if should_open {
+        *state.picker_mode.lock().unwrap() = "viz".to_string();
+        *state.last_picker_open.lock().unwrap() = Some(std::time::Instant::now());
+        let app_c = app.clone();
+        let picker_c = picker.clone();
+        let mode_c = current_mode.clone();
+        let _ = picker.run_on_main_thread(move || {
+            position_viz_picker_window(&app_c, &picker_c, &mode_c, anchor_x);
+            let _ = picker_c.unminimize();
+            let _ = picker_c.show();
+            let _ = picker_c.set_focus();
+        });
+        let mut msg = payload;
+        if let Some(obj) = msg.as_object_mut() {
+            obj.insert("attached".to_string(), serde_json::Value::Bool(current_mode == "topbar"));
+        }
+        let _ = app.emit_to("picker", "picker-show-viz", msg);
+    } else {
+        hide_picker_window(&app);
+    }
+
+    Ok(should_open)
+}
+
+#[tauri::command]
+fn picker_viz_action(app: tauri::AppHandle, action: String, value: Option<String>) {
+    if action != "reload" {
+        hide_picker_window(&app);
+    }
+    let _ = app.emit_to(
+        "main",
+        "picker-viz-action",
+        serde_json::json!({ "action": action, "value": value }),
+    );
 }
 
 #[tauri::command]
@@ -630,6 +849,7 @@ fn set_aumid() {
 
 #[tauri::command]
 fn update_tray_playback(app: tauri::AppHandle, state: tauri::State<'_, AppState>, playing: bool) {
+    thumbbar::set_playing(&app, playing);
     let menu_lock = state.tray_menu.lock().unwrap();
     if let Some(menu) = menu_lock.as_ref() {
         // Cari menu item berdasarkan ID "play_pause"
@@ -800,6 +1020,11 @@ async fn show_context_menu(
     Ok(())
 }
 
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    graceful_quit(&app);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "windows")]
@@ -812,6 +1037,7 @@ pub fn run() {
             tray_menu: Mutex::new(None),
             last_picker_open: Mutex::new(None),
             last_picker_hide: Mutex::new(None),
+            picker_mode: Mutex::new("stations".to_string()),
             mode_seq: Arc::new(AtomicU64::new(0)),
         })
         .manage(recorder::RecorderState::new())
@@ -844,6 +1070,10 @@ pub fn run() {
             set_island_state,
             set_topbar_mode,
             toggle_station_picker,
+            toggle_topbar_menu,
+            picker_menu_action,
+            toggle_viz_picker,
+            picker_viz_action,
             picker_select_station,
             picker_toggle_favorite,
 
@@ -864,7 +1094,8 @@ pub fn run() {
             presets::open_presets_folder,
             set_global_shortcuts,
             send_os_notification,
-            show_context_menu
+            show_context_menu,
+            quit_app
         ])
         .on_menu_event(|app, event| match event.id.as_ref() {
             "ctx_play_pause" => { let _ = app.emit("tray-play-pause", ()); }
@@ -1030,6 +1261,7 @@ pub fn run() {
                     let _ = window.center();
                 }
                 apply_native_glass(&window, 24.0);
+                thumbbar::init(app.handle());
             }
 
             if let Some(picker) = app.get_webview_window("picker") {

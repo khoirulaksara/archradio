@@ -378,9 +378,343 @@
     .loadmore-btn:hover {
       background: var(--hover);
     }
+
+    /* ==========================================
+       UNIFIED THEMED LIQUID GLASS APP MENU VIEW
+       ========================================== */
+    body.mode-menu #drawer,
+    body.mode-viz #drawer,
+    body.mode-viz #menuDrawer {
+      display: none;
+    }
+
+    .viz-drawer {
+      display: none;
+      width: 100%;
+      max-height: 100%;
+      flex-direction: column;
+      overflow: hidden;
+      border-radius: 14px;
+      background: var(--drawer-bg);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      transform-origin: top center;
+    }
+
+    body.mode-viz .viz-drawer {
+      display: flex;
+    }
+
+    body.mode-viz.mode-attached .viz-drawer {
+      border-radius: 0 0 14px 14px;
+      border-top: none;
+      box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+    }
+
+    .viz-drawer.animate-in {
+      animation: dropDown 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .viz-menu-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 5px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .viz-menu-list::-webkit-scrollbar { width: 4px; }
+    .viz-menu-list::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border-radius: 99px;
+    }
+
+    .viz-menu-group {
+      padding: 6px 8px 3px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      opacity: 0.72;
+    }
+
+    .viz-menu-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+
+    .viz-menu-item:hover {
+      background: var(--hover);
+    }
+
+    .viz-menu-item.active {
+      background: color-mix(in srgb, var(--primary) 26%, var(--surface));
+      font-weight: 600;
+    }
+
+    .viz-menu-item span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .viz-menu-empty {
+      padding: 6px 9px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .viz-menu-footer {
+      display: flex;
+      gap: 5px;
+      padding: 6px;
+      border-top: 1px solid var(--divider);
+      background: rgba(0, 0, 0, 0.12);
+    }
+
+    .viz-footer-btn {
+      flex: 1;
+      padding: 5px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.14s ease;
+    }
+
+    .viz-footer-btn:hover {
+      background: var(--hover);
+    }
+
+    .menu-drawer {
+      display: none;
+      width: 100%;
+      padding: 6px;
+      flex-direction: column;
+      gap: 2px;
+      border-radius: 16px;
+      background: var(--drawer-bg);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      transform-origin: top right;
+    }
+
+    body.mode-menu .menu-drawer {
+      display: flex;
+    }
+
+    body.mode-menu.mode-attached .menu-drawer {
+      border-radius: 0 0 16px 16px;
+      border-top: none;
+      box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+    }
+
+    .menu-drawer.animate-in {
+      animation: dropDown 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .app-menu-transport {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px;
+    }
+
+    .app-menu-tbtn {
+      height: 30px;
+      min-width: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-main);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      transition: background 0.14s ease;
+    }
+
+    .app-menu-tbtn:hover {
+      background: var(--hover);
+    }
+
+    .app-menu-play {
+      flex: 1;
+      background: color-mix(in srgb, var(--primary) 24%, var(--surface));
+      border-color: color-mix(in srgb, var(--primary) 48%, var(--border));
+    }
+
+    .app-menu-play:hover {
+      background: color-mix(in srgb, var(--primary) 36%, var(--surface));
+    }
+
+    .app-menu-sep {
+      height: 1px;
+      background: var(--divider);
+      margin: 4px 4px;
+    }
+
+    .app-menu-label {
+      padding: 2px 8px 3px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      opacity: 0.78;
+    }
+
+    .app-menu-modes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 0 2px 2px;
+    }
+
+    .app-menu-mode-pill {
+      padding: 6px 6px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: var(--surface);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .app-menu-mode-pill:hover {
+      background: var(--hover);
+    }
+
+    .app-menu-mode-pill.active {
+      background: color-mix(in srgb, var(--primary) 28%, var(--surface));
+      border-color: color-mix(in srgb, var(--primary) 62%, transparent);
+      font-weight: 600;
+    }
+
+    .app-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      padding: 7px 9px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+
+    .app-menu-item svg {
+      opacity: 0.78;
+      flex-shrink: 0;
+    }
+
+    .app-menu-item:hover {
+      background: var(--hover);
+    }
+
+    .app-menu-item.danger:hover {
+      background: rgba(239, 68, 68, 0.16);
+      color: #f87171;
+    }
+
+    .app-menu-update-tag {
+      margin-left: auto;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fbbf24;
+      background: rgba(251, 191, 36, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.36);
+    }
   </style>
 </head>
 <body>
+  <div class="viz-drawer" id="vizDrawer">
+    <div class="viz-menu-list" id="pickerVizList"></div>
+    <div class="viz-menu-footer">
+      <button type="button" class="viz-footer-btn" onclick="triggerVizAction('open_folder')">Open Folder</button>
+      <button type="button" class="viz-footer-btn" onclick="triggerVizAction('reload')">Reload</button>
+    </div>
+  </div>
+
+  <div class="menu-drawer" id="menuDrawer">
+    <div class="app-menu-transport">
+      <button type="button" class="app-menu-tbtn" onclick="triggerMenuAction('prev')" title="Previous">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
+      </button>
+      <button type="button" class="app-menu-tbtn app-menu-play" id="pmPlayBtn" onclick="triggerMenuAction('play_pause')" title="Play / Pause">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
+        <span>Play</span>
+      </button>
+      <button type="button" class="app-menu-tbtn" onclick="triggerMenuAction('next')" title="Next">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+      </button>
+    </div>
+
+    <div class="app-menu-sep"></div>
+    <div class="app-menu-label">Mode</div>
+    <div class="app-menu-modes">
+      <button type="button" class="app-menu-mode-pill" id="pmMode_normal" onclick="triggerMenuAction('mode:normal')">Normal</button>
+      <button type="button" class="app-menu-mode-pill" id="pmMode_topbar" onclick="triggerMenuAction('mode:topbar')">Top Bar</button>
+      <button type="button" class="app-menu-mode-pill" id="pmMode_island" onclick="triggerMenuAction('mode:island')">Island</button>
+      <button type="button" class="app-menu-mode-pill" id="pmMode_compact" onclick="triggerMenuAction('mode:compact')">Compact</button>
+    </div>
+
+    <div class="app-menu-sep"></div>
+    <button type="button" class="app-menu-item" onclick="triggerMenuAction('settings')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+      <span>Settings</span>
+    </button>
+    <button type="button" class="app-menu-item" onclick="triggerMenuAction('about')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+      <span>About</span>
+      <span class="app-menu-update-tag" id="pmUpdateTag" style="display: none;">★</span>
+    </button>
+
+    <div class="app-menu-sep"></div>
+    <button type="button" class="app-menu-item" onclick="triggerMenuAction('hide')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+      <span>Hide to Tray</span>
+    </button>
+    <button type="button" class="app-menu-item danger" onclick="triggerMenuAction('quit')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+      <span>Quit</span>
+    </button>
+  </div>
+
   <div class="drawer animate-in" id="drawer">
     <div class="cities-section">
       <div class="section-top">
@@ -787,6 +1121,7 @@
     });
 
     function openAndRefresh() {
+      document.body.classList.remove('mode-menu', 'mode-viz', 'mode-attached');
       applyTheme();
       replayDropAnimation();
       document.getElementById('citySearch').value = '';
@@ -801,13 +1136,119 @@
       }
     }
 
+    function openMenuView(payload) {
+      applyTheme();
+      document.body.classList.remove('mode-viz');
+      document.body.classList.add('mode-menu');
+      document.body.classList.toggle('mode-attached', !!(payload && payload.attached));
+
+      const mode = (payload && payload.mode) || 'topbar';
+      ['normal', 'topbar', 'island', 'compact'].forEach((m) => {
+        const pill = document.getElementById('pmMode_' + m);
+        if (pill) pill.classList.toggle('active', m === mode);
+      });
+
+      const playBtn = document.getElementById('pmPlayBtn');
+      if (playBtn) {
+        playBtn.innerHTML = (payload && payload.isPlaying)
+          ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg><span>Pause</span>'
+          : '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg><span>Play</span>';
+      }
+
+      const updateTag = document.getElementById('pmUpdateTag');
+      if (updateTag) {
+        if (payload && payload.hasUpdate) {
+          updateTag.innerText = payload.updateVersion ? `★ v${payload.updateVersion}` : '★ Update';
+          updateTag.style.display = 'inline-flex';
+        } else {
+          updateTag.style.display = 'none';
+        }
+      }
+
+      const md = document.getElementById('menuDrawer');
+      if (md) {
+        md.classList.remove('animate-in');
+        void md.offsetWidth;
+        md.classList.add('animate-in');
+      }
+    }
+
+    function triggerMenuAction(action) {
+      if (window.__TAURI__ && window.__TAURI__.core) {
+        window.__TAURI__.core.invoke('picker_menu_action', { action });
+      }
+    }
+
+    function openVizView(payload) {
+      applyTheme();
+      document.body.classList.remove('mode-menu');
+      document.body.classList.add('mode-viz');
+      document.body.classList.toggle('mode-attached', !!(payload && payload.attached));
+
+      const listEl = document.getElementById('pickerVizList');
+      if (listEl) {
+        listEl.innerHTML = '';
+        const curr = (payload && payload.currentMode) || 'classic';
+        const builtins = (payload && Array.isArray(payload.builtins)) ? payload.builtins : [];
+        const custom = (payload && Array.isArray(payload.custom)) ? payload.custom : [];
+
+        const addGroup = (title) => {
+          const g = document.createElement('div');
+          g.className = 'viz-menu-group';
+          g.innerText = title;
+          listEl.appendChild(g);
+        };
+
+        const addItem = (id, label) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `viz-menu-item${curr === id ? ' active' : ''}`;
+          btn.innerHTML = `<span>${label}</span>${curr === id ? '<span style="opacity:0.9">✓</span>' : ''}`;
+          btn.onclick = () => triggerVizAction('select', id);
+          listEl.appendChild(btn);
+        };
+
+        addGroup('Built-in');
+        builtins.forEach((m) => addItem(m.id, m.label));
+
+        addGroup(`Custom .milk${custom.length ? ` (${custom.length})` : ''}`);
+        if (custom.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'viz-menu-empty';
+          empty.innerText = 'Drop .milk files in Presets folder';
+          listEl.appendChild(empty);
+        } else {
+          custom.forEach((p) => addItem(p.id, p.name));
+        }
+      }
+
+      const vd = document.getElementById('vizDrawer');
+      if (vd) {
+        vd.classList.remove('animate-in');
+        void vd.offsetWidth;
+        vd.classList.add('animate-in');
+      }
+    }
+
+    function triggerVizAction(action, value = null) {
+      if (window.__TAURI__ && window.__TAURI__.core) {
+        window.__TAURI__.core.invoke('picker_viz_action', { action, value });
+      }
+    }
+
     document.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('keydown', (e) => {
+      const k = (e.key || '').toLowerCase();
       if (e.key === 'Escape') closePicker();
+      if (e.key === 'F12' || e.key === 'F5') e.preventDefault();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'r' || k === 'u')) e.preventDefault();
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (k === 'i' || k === 'j' || k === 'c')) e.preventDefault();
     });
 
     if (window.__TAURI__ && window.__TAURI__.event) {
       window.__TAURI__.event.listen('picker-refresh', () => openAndRefresh());
+      window.__TAURI__.event.listen('picker-show-menu', (ev) => openMenuView(ev.payload));
+      window.__TAURI__.event.listen('picker-show-viz', (ev) => openVizView(ev.payload));
     }
 
     applyTheme();

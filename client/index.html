@@ -61,8 +61,9 @@
       <input type="range" class="island-vol-slider" id="topbarVolSlider" min="0" max="1" step="0.05" value="1" oninput="changeVolume(this.value)">
     </div>
     <span class="topbar-clock" id="topbarClock">00:00</span>
-    <button class="topbar-btn" onclick="openAppMenu(event)" title="Menu">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+    <button class="topbar-btn app-menu-btn" id="topbarMenuBtn" onclick="openAppMenu(event)" title="Menu">
+      <svg class="menu-hamburger-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+      <img class="menu-avatar-img" alt="Menu">
     </button>
   </div>
 </div>
@@ -103,8 +104,9 @@
         <button class="island-icon-btn" id="islandPinBtn" onclick="togglePinIsland(event)" title="Pin">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-1.76a2 2 0 0 0-.44-1.24l-2.78-3.5A2 2 0 0 1 15 9.24V5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v4.24c0 .43-.14.85-.4 1.2l-2.78 3.5a2 2 0 0 0-.44 1.24z"></path></svg>
         </button>
-        <button class="island-icon-btn" onclick="openAppMenu(event)" title="Menu">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+        <button class="island-icon-btn app-menu-btn" id="islandMenuBtn" onclick="openAppMenu(event)" title="Menu">
+          <svg class="menu-hamburger-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+          <img class="menu-avatar-img" alt="Menu">
         </button>
       </div>
     </div>
@@ -143,8 +145,9 @@
   <div class="window-controls">
     <div class="settings-btn-wrapper">
       <div id="updateBadge" class="update-badge">★</div>
-      <button class="win-btn" onclick="openAppMenu(event)" title="Menu">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+      <button class="win-btn app-menu-btn" id="mainMenuBtn" onclick="openAppMenu(event)" title="Menu">
+        <svg class="menu-hamburger-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+        <img class="menu-avatar-img" alt="Menu">
       </button>
     </div>
     <button class="win-btn" id="minimizeBtn" onclick="window.windowControls.minimize()" title="Minimize">
@@ -154,6 +157,52 @@
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
     </button>
   </div>
+</div>
+
+<!-- THEMED LIQUID GLASS APP MENU -->
+<div class="app-menu-popover" id="appMenuPopover" onclick="event.stopPropagation()">
+  <div class="app-menu-transport">
+    <button type="button" class="app-menu-tbtn" onclick="appMenuAction('prev')" title="Previous">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
+    </button>
+    <button type="button" class="app-menu-tbtn app-menu-play" id="appMenuPlayBtn" onclick="appMenuAction('play_pause')" title="Play / Pause">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
+      <span id="appMenuPlayLabel">Play</span>
+    </button>
+    <button type="button" class="app-menu-tbtn" onclick="appMenuAction('next')" title="Next">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+    </button>
+  </div>
+
+  <div class="app-menu-sep"></div>
+  <div class="app-menu-label">Mode</div>
+  <div class="app-menu-modes">
+    <button type="button" class="app-menu-mode-pill" id="appMenuMode_normal" onclick="appMenuAction('mode:normal')">Normal</button>
+    <button type="button" class="app-menu-mode-pill" id="appMenuMode_topbar" onclick="appMenuAction('mode:topbar')">Top Bar</button>
+    <button type="button" class="app-menu-mode-pill" id="appMenuMode_island" onclick="appMenuAction('mode:island')">Island</button>
+    <button type="button" class="app-menu-mode-pill" id="appMenuMode_compact" onclick="appMenuAction('mode:compact')">Compact</button>
+  </div>
+
+  <div class="app-menu-sep"></div>
+  <button type="button" class="app-menu-item" onclick="appMenuAction('settings')">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+    <span>Settings</span>
+  </button>
+  <button type="button" class="app-menu-item" onclick="appMenuAction('about')">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+    <span>About</span>
+    <span class="app-menu-update-tag" id="appMenuUpdateTag" style="display: none;">★</span>
+  </button>
+
+  <div class="app-menu-sep"></div>
+  <button type="button" class="app-menu-item" onclick="appMenuAction('hide')">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+    <span>Hide to Tray</span>
+  </button>
+  <button type="button" class="app-menu-item danger" onclick="appMenuAction('quit')">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+    <span>Quit</span>
+  </button>
 </div>
 
 <div class="top-controls" id="topControls">
@@ -225,24 +274,20 @@
   <button class="collapse-btn" id="collapseBtn">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"></polyline></svg>
   </button>
-  <div class="viz-dropdown" id="vizDropdown" onclick="event.stopPropagation()">
-    <button class="viz-mode-btn" id="vizModeBtn" onclick="toggleVizDropdown(event)" title="Visualizer">
-      <span class="viz-mode-label" id="vizModeLabel">✦ Bars</span>
-      <svg class="viz-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-    </button>
-    <div class="viz-dropdown-menu" id="vizDropdownMenu">
-      <div class="viz-menu-list" id="vizMenuList"></div>
-      <div class="viz-menu-footer">
-        <button class="viz-footer-btn" onclick="openPresetsFolder(event)">Open Folder</button>
-        <button class="viz-footer-btn" onclick="reloadMilkPresets(event)">Reload</button>
-      </div>
+  <div class="viz-dropdown-menu" id="vizDropdownMenu" onclick="event.stopPropagation()">
+    <div class="viz-menu-list" id="vizMenuList"></div>
+    <div class="viz-menu-footer">
+      <button class="viz-footer-btn" onclick="openPresetsFolder(event)">Open Folder</button>
+      <button class="viz-footer-btn" onclick="reloadMilkPresets(event)">Reload</button>
     </div>
   </div>
+  <input type="file" id="customCoverFileInput" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" style="display: none;" onchange="handleCustomCoverFile(event)">
   
   <div class="player-main">
     <div class="now-img" id="nowImg">
       <img src="public/icon-128.png" alt="Icon" style="width: 100%; height: 100%; object-fit: cover;">
     </div>
+    <div class="now-img now-img-custom" id="nowImgCustom"></div>
     <div class="now-text">
       <div class="now-title" id="nowTitle">Not playing</div>
       <div class="now-subtitle" id="nowSubtitle"><span class="marquee-content">Select a station</span></div>
@@ -291,6 +336,23 @@
     </button>
   </div>
   <div class="settings-content">
+    <div class="settings-profile">
+      <button type="button" class="profile-avatar-btn" onclick="selectCustomPlayerPicture(event)" title="Change picture">
+        <div class="profile-avatar-img" id="profileAvatarImg">
+          <img src="public/icon-128.png" alt="Avatar">
+        </div>
+        <span class="profile-avatar-cam" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+        </span>
+      </button>
+      <div class="profile-avatar-name" id="customCoverDesc">Default Avatar</div>
+      <div class="profile-avatar-hint">Replaces menu icon &amp; player cover</div>
+      <div class="profile-avatar-actions">
+        <button type="button" class="page-btn" onclick="selectCustomPlayerPicture(event)">Choose Photo</button>
+        <button type="button" class="page-btn profile-reset-btn" id="settingsResetPicBtn" style="display: none;" onclick="resetCustomPlayerPicture(event)">Reset</button>
+      </div>
+    </div>
+
     <div class="setting-section-label">Appearance</div>
 
     <div class="setting-item setting-item-col">
@@ -319,6 +381,7 @@
         <button class="ambient-pill" id="vizPill_vortex" onclick="setVisualizerMode('vortex')">Vortex</button>
         <button class="ambient-pill" id="vizPill_kaleido" onclick="setVisualizerMode('kaleido')">Kaleido</button>
         <button class="ambient-pill" id="vizPill_ribbon" onclick="setVisualizerMode('ribbon')">Ribbon</button>
+        <button class="ambient-pill" id="vizPill_warp" onclick="setVisualizerMode('warp')">Warp</button>
         <button class="ambient-pill" id="vizPill_auto" onclick="setVisualizerMode('auto')">Auto</button>
       </div>
     </div>
@@ -339,6 +402,17 @@
           <div class="option" onclick="selectAudioOutput('default', 'Default')">Default</div>
         </div>
       </div>
+    </div>
+
+    <div class="setting-item">
+      <div class="setting-text">
+        <div class="setting-name">Auto-Play on Launch</div>
+        <div class="setting-desc">Resume last station when opened</div>
+      </div>
+      <label class="toggle-switch">
+        <input type="checkbox" id="settingAutoPlay" onchange="updateSettings()">
+        <span class="slider"></span>
+      </label>
     </div>
 
     <div class="setting-item">
@@ -510,10 +584,20 @@
   <div class="about-body">
     <img src="public/icon-128.png" alt="Arch Radio" class="about-logo">
     <div class="about-app-name">Arch Radio</div>
-    <div class="about-version" id="appVersionDisplay">v26.12.48</div>
+    <div class="about-version" id="appVersionDisplay">v26.12.49</div>
     <div class="about-update-pill" id="aboutUpdatePill" onclick="window.windowControls.checkUpdates()">★ Update available</div>
     <div class="about-meta">Codename: Archangel</div>
     <div class="about-meta">Developed by Aksara · MIT License</div>
+
+    <div class="about-engines">
+      <div class="about-engine-row"><span>Runtime</span><span>Tauri v2 · Rust</span></div>
+      <div class="about-engine-row"><span>Webview</span><span id="aboutEngineWebview">WebView2 (Chromium)</span></div>
+      <div class="about-engine-row"><span>Audio</span><span>Web Audio · HLS.js</span></div>
+      <div class="about-engine-row"><span>Visualizer</span><span>2D Canvas · MilkDrop (.milk)</span></div>
+      <div class="about-engine-row"><span>System</span><span id="aboutEngineSystem">Win32 AppBar · SMTC</span></div>
+      <div class="about-engine-row"><span>Network</span><span>Reqwest · Radio-API</span></div>
+    </div>
+
     <button class="load-more-btn about-update-btn" id="checkUpdateBtn" onclick="window.windowControls.checkUpdates()">
       Check for Updates
     </button>

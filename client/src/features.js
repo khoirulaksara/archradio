@@ -19,8 +19,9 @@ function handleFloatingWheelVolume(e) {
 
   e.preventDefault();
   const delta = e.deltaY < 0 ? 0.05 : -0.05;
-  const nextVol = Math.max(0, Math.min(1, Math.round((audio.volume + delta) * 20) / 20));
-  if (nextVol !== audio.volume) {
+  const curVol = (typeof getMasterVolume === 'function') ? getMasterVolume() : audio.volume;
+  const nextVol = Math.max(0, Math.min(1, Math.round((curVol + delta) * 20) / 20));
+  if (nextVol !== curVol) {
     changeVolume(nextVol);
     clearTimeout(wheelToastTimer);
     wheelToastTimer = setTimeout(() => {
@@ -610,19 +611,21 @@ const VIZ_MODES = [
   { id: 'vortex', label: 'Vortex' },
   { id: 'kaleido', label: 'Kaleido' },
   { id: 'ribbon', label: 'Ribbon' },
+  { id: 'warp', label: 'Warp' },
   { id: 'auto', label: 'Auto' }
 ];
 
 let customMilkPresets = []; // [{ id, name, filename, parsed }]
 let customMilkMap = new Map();
-let milkBuf = null;
-let milkBufCtx = null;
-let milkPrev = null;
-let milkPrevCtx = null;
+const milkSurfaces = {
+  main: { buf: null, bufCtx: null, prev: null, prevCtx: null },
+  topbar: { buf: null, bufCtx: null, prev: null, prevCtx: null },
+  island: { buf: null, bufCtx: null, prev: null, prevCtx: null }
+};
 let milkFrame = 0;
 let milkHue = 195;
 let milkAutoStart = Date.now();
-const MILK_PRESETS = ['vortex', 'kaleido', 'ribbon'];
+const MILK_PRESETS = ['vortex', 'kaleido', 'ribbon', 'warp'];
 
 function clampNum(v, min, max, fallback) {
   const n = parseFloat(v);
@@ -731,6 +734,7 @@ function parseMilkPreset(content) {
     imageBeat: parseInt(raw.bImageBeat ?? '1', 10) !== 0,
     tintImage: parseInt(raw.bTintImage ?? '0', 10) === 1,
     imageGlow: parseInt(raw.bImageGlow ?? '1', 10) !== 0,
+    stationCover: parseInt(raw.bStationCover ?? '1', 10) !== 0,
     sparkCount: Math.max(0, Math.min(60, parseInt(raw.nSparkCount || '0', 10) || 0)),
     sparkSpeed: clampNum(raw.fSparkSpeed, 0.2, 3.0, 1.0),
     rainbowSparks: parseInt(raw.bRainbowSparks ?? '1', 10) !== 0,
@@ -781,8 +785,7 @@ async function loadCustomMilkPresets(showFeedback = false) {
 
 async function openPresetsFolder(e) {
   if (e) e.stopPropagation();
-  const dd = document.getElementById('vizDropdown');
-  if (dd) dd.classList.remove('open');
+  closeVizContextMenu();
   if (!window.__TAURI__ || !window.__TAURI__.core) return;
   try {
     await window.__TAURI__.core.invoke('open_presets_folder');
@@ -840,8 +843,7 @@ function renderVizDropdownMenu() {
     btn.onclick = (ev) => {
       ev.stopPropagation();
       setVisualizerMode(id);
-      const dd = document.getElementById('vizDropdown');
-      if (dd) dd.classList.remove('open');
+      closeVizContextMenu();
     };
     listEl.appendChild(btn);
   };
@@ -860,19 +862,80 @@ function renderVizDropdownMenu() {
   }
 }
 
-async function toggleVizDropdown(e) {
-  if (e) e.stopPropagation();
-  const dd = document.getElementById('vizDropdown');
-  if (!dd) return;
-  const willOpen = !dd.classList.contains('open');
-  if (willOpen) {
-    renderVizDropdownMenu();
-    dd.classList.add('open');
-    // Quietly refresh folder in background so newly dropped .milk files appear immediately
-    loadCustomMilkPresets(false);
-  } else {
-    dd.classList.remove('open');
+function closeVizContextMenu() {
+  const menu = document.getElementById('vizDropdownMenu');
+  if (menu) menu.classList.remove('open');
+}
+
+async function openVizContextMenu(clientX, clientY) {
+  const player = document.getElementById('mainPlayer');
+  const menu = document.getElementById('vizDropdownMenu');
+  if (!player || !menu || !player.classList.contains('expanded')) return;
+
+  renderVizDropdownMenu();
+  menu.classList.add('open');
+
+  // Position cleanly at cursor clamped inside expanded player bounds
+  const rect = player.getBoundingClientRect();
+  const menuW = menu.offsetWidth || 210;
+  const menuH = menu.offsetHeight || 240;
+  const pad = 10;
+  const x = Math.max(pad, Math.min(clientX - rect.left, rect.width - menuW - pad));
+  const y = Math.max(pad, Math.min(clientY - rect.top, rect.height - menuH - pad));
+  menu.style.left = `${Math.round(x)}px`;
+  menu.style.top = `${Math.round(y)}px`;
+
+  // Refresh Presets folder quietly in background so newly added .milk files show up
+  loadCustomMilkPresets(false);
+}
+
+function getVisualizerMenuPayload() {
+  return {
+    currentMode: getVisualizerMode(),
+    builtins: VIZ_MODES,
+    custom: customMilkPresets.map((p) => ({ id: p.id, name: p.name }))
+  };
+}
+
+let lastFloatingVizAnchor = { mode: 'topbar', x: null };
+async function openFloatingVizMenu(anchorX, mode) {
+  if (!window.__TAURI__ || !window.__TAURI__.core) return;
+  lastFloatingVizAnchor = { mode, x: typeof anchorX === 'number' ? Math.round(anchorX) : null };
+  if (mode === 'island') {
+    window.isIslandPopupOpen = true;
+    if (typeof islandHoverTimeout !== 'undefined' && islandHoverTimeout) {
+      clearTimeout(islandHoverTimeout);
+      islandHoverTimeout = null;
+    }
+    if (typeof setIslandExpandedState === 'function') setIslandExpandedState(true);
   }
+  try {
+    const opened = await window.__TAURI__.core.invoke('toggle_viz_picker', {
+      open: null,
+      currentMode: mode,
+      anchorX: lastFloatingVizAnchor.x,
+      payload: getVisualizerMenuPayload()
+    });
+    if (mode === 'island' && !opened) {
+      window.isIslandPopupOpen = false;
+    }
+    loadCustomMilkPresets(false);
+  } catch (err) {
+    window.isIslandPopupOpen = false;
+    console.error('Failed to open visualizer picker:', err);
+  }
+}
+
+async function refreshFloatingVizMenu() {
+  if (!window.__TAURI__ || !window.__TAURI__.core) return;
+  try {
+    await window.__TAURI__.core.invoke('toggle_viz_picker', {
+      open: true,
+      currentMode: lastFloatingVizAnchor.mode,
+      anchorX: lastFloatingVizAnchor.x,
+      payload: getVisualizerMenuPayload()
+    });
+  } catch {}
 }
 
 function getVisualizerMode() {
@@ -892,9 +955,10 @@ function setVisualizerMode(mode, silent = false) {
   syncVisualizerLabelUI();
   renderVizDropdownMenu();
 
-  // Clear feedback trails cleanly on mode switch
-  [ [milkBufCtx, milkBuf], [milkPrevCtx, milkPrev], [tbMilkBufCtx, tbMilkBuf], [tbMilkPrevCtx, tbMilkPrev], [islMilkBufCtx, islMilkBuf], [islMilkPrevCtx, islMilkPrev] ].forEach(([c, b]) => {
-    if (c && b) c.clearRect(0, 0, b.width, b.height);
+  // Clear feedback trails cleanly on ALL surfaces on mode switch
+  Object.values(milkSurfaces).forEach((s) => {
+    if (s.bufCtx && s.buf) s.bufCtx.clearRect(0, 0, s.buf.width, s.buf.height);
+    if (s.prevCtx && s.prev) s.prevCtx.clearRect(0, 0, s.prev.width, s.prev.height);
   });
 
   if (!silent) showToast(getVisualizerLabel(valid));
@@ -1166,10 +1230,10 @@ function drawMilkSparks(bufCtx, bw, bh, cx, cy, unit, rgb, p, bass, treble, t) {
 
     const fade = Math.sin(Math.min(1, sp.dist) * Math.PI);
     const pulse = 0.65 + 0.35 * Math.sin(t * 5.2 + sp.twinkle);
-    const alpha = Math.max(0.05, Math.min(0.95, fade * pulse * (0.75 + treble * 0.45)));
+    const alpha = Math.max(0.05, Math.min(0.78, fade * pulse * (0.62 + treble * 0.35)));
     const dx = Math.cos(sp.angle) * sp.dist * maxReachX;
     const dy = Math.sin(sp.angle) * sp.dist * maxReachY;
-    const rDot = Math.max(0.8, sp.size * (unit / 180) * (0.85 + treble * 0.45));
+    const rDot = Math.max(0.75, sp.size * (unit / 195) * (0.8 + treble * 0.35));
 
     for (const dir of [-1, 1]) {
       const sx = cx + dir * dx;
@@ -1177,31 +1241,31 @@ function drawMilkSparks(bufCtx, bw, bh, cx, cy, unit, rgb, p, bass, treble, t) {
 
       const spHue = (sp.hue + t * 28) % 360;
       const midCol = p.rainbowSparks
-        ? `hsla(${spHue}, 96%, 64%, ${(alpha * 0.82).toFixed(2)})`
-        : `rgba(${rgb}, ${(alpha * 0.72).toFixed(2)})`;
+        ? `hsla(${spHue}, 96%, 58%, ${(alpha * 0.74).toFixed(2)})`
+        : `rgba(${rgb}, ${(alpha * 0.66).toFixed(2)})`;
       const edgeCol = p.rainbowSparks
-        ? `hsla(${spHue}, 96%, 58%, 0)`
+        ? `hsla(${spHue}, 96%, 54%, 0)`
         : `rgba(${rgb}, 0)`;
 
-      const g = bufCtx.createRadialGradient(sx, sy, 0.2, sx, sy, rDot * 3.6);
-      g.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(2)})`);
+      const g = bufCtx.createRadialGradient(sx, sy, 0.2, sx, sy, rDot * 3.1);
+      g.addColorStop(0, `rgba(255, 255, 255, ${(alpha * 0.75).toFixed(2)})`);
       g.addColorStop(0.35, midCol);
       g.addColorStop(1, edgeCol);
       bufCtx.fillStyle = g;
       bufCtx.beginPath();
-      bufCtx.arc(sx, sy, rDot * 3.6, 0, Math.PI * 2);
+      bufCtx.arc(sx, sy, rDot * 3.1, 0, Math.PI * 2);
       bufCtx.fill();
 
-      bufCtx.fillStyle = `rgba(255, 255, 255, ${(alpha * 0.95).toFixed(2)})`;
+      bufCtx.fillStyle = `rgba(255, 255, 255, ${(alpha * 0.78).toFixed(2)})`;
       bufCtx.beginPath();
-      bufCtx.arc(sx, sy, rDot * 0.72, 0, Math.PI * 2);
+      bufCtx.arc(sx, sy, rDot * 0.62, 0, Math.PI * 2);
       bufCtx.fill();
     }
   }
   bufCtx.restore();
 }
 
-function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, p, imageEl, bass, mid, treble, t) {
+function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, p, imageEl, bass, mid, treble, t, kick = 0) {
   const cx = bw * p.cx;
   const cy = bh * p.cy;
   const unit = Math.min(bw, bh);
@@ -1216,8 +1280,8 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, p, imageEl, b
   prevCtx.clearRect(0, 0, bw, bh);
   prevCtx.drawImage(buf, 0, 0);
 
-  // 2. Outward radial MilkDrop feedback zoom on deep black
-  const zoom = Math.max(1.015, p.zoom) + bass * 0.032;
+  // 2. Outward radial MilkDrop feedback zoom on deep black (kicks outward on bass hits)
+  const zoom = Math.max(1.015, p.zoom) + kick * 0.058 + bass * 0.018;
   const decay = Math.min(0.86, Math.max(0.74, p.decay * 0.92));
 
   bufCtx.save();
@@ -1234,14 +1298,14 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, p, imageEl, b
 
   // 3. Multicolor or single-color spreading sparks behind/around the image
   if (p.sparkCount > 0) {
-    drawMilkSparks(bufCtx, bw, bh, cx, cy, unit, rgb, p, bass, treble, t);
+    drawMilkSparks(bufCtx, bw, bh, cx, cy, unit, rgb, p, bass + kick * 0.9, treble, t);
   }
 
-  // 4. Centered custom PNG/BMP/JPG silhouette with beat pulse + aura glow
+  // 4. Centered custom PNG/BMP/JPG silhouette with punchy bass kick pulse + aura shockwave
   const nw = imageEl.naturalWidth;
   const nh = imageEl.naturalHeight;
   if (nw > 0 && nh > 0) {
-    const beatScale = p.imageBeat ? (1 + bass * 0.14 + Math.sin(t * 2.2) * 0.025) : 1;
+    const beatScale = p.imageBeat ? (1 + kick * 0.26 + bass * 0.04) : 1;
     const maxBox = unit * p.imageScale * beatScale;
     const aspect = nw / nh;
     let drawW = maxBox;
@@ -1274,22 +1338,34 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, p, imageEl, b
       spriteSource = milkTintCanvas;
     }
 
+    // Punchy shockwave bloom echo on heavy bass kicks
+    if (p.imageBeat && kick > 0.22) {
+      const echoScale = 1.04 + kick * 0.14;
+      const ew = drawW * echoScale;
+      const eh = drawH * echoScale;
+      bufCtx.save();
+      bufCtx.globalCompositeOperation = 'screen';
+      bufCtx.globalAlpha = Math.min(0.45, kick * 0.45);
+      bufCtx.drawImage(spriteSource, cx - ew * 0.5, cy - eh * 0.5, ew, eh);
+      bufCtx.restore();
+    }
+
     bufCtx.save();
     // Screen blend makes opaque black backgrounds (e.g. BMP/JPG) transparent while preserving white/bright silhouettes
     bufCtx.globalCompositeOperation = 'screen';
     bufCtx.globalAlpha = p.imageAlpha;
     if (p.imageGlow) {
-      bufCtx.shadowColor = `rgba(${rgb}, 0.95)`;
-      bufCtx.shadowBlur = Math.max(8, unit * (0.09 + bass * 0.08));
+      bufCtx.shadowColor = `rgba(${rgb}, 0.98)`;
+      bufCtx.shadowBlur = Math.max(8, unit * (0.08 + kick * 0.22 + bass * 0.05));
     }
     bufCtx.drawImage(spriteSource, cx - drawW * 0.5, cy - drawH * 0.5, drawW, drawH);
     bufCtx.restore();
   }
 }
 
-function renderParsedMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, freqData, timeData, p, bass, mid, treble, t, corsSilent, hueShift, imageEl = null) {
+function renderParsedMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, freqData, timeData, p, bass, mid, treble, t, corsSilent, hueShift, imageEl = null, kick = 0) {
   if (imageEl && imageEl.complete && imageEl.naturalWidth > 0) {
-    renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, p, imageEl, bass, mid, treble, t);
+    renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, p, imageEl, bass, mid, treble, t, kick);
     return;
   }
   if (p.silhouette === 'angel') {
@@ -1514,632 +1590,1070 @@ function renderParsedMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, freqData, ti
   }
 }
 
-function ensureMilkBuffers(w, h) {
-  const bw = Math.max(120, Math.min(340, w));
-  const bh = Math.max(120, Math.round((bw / Math.max(1, w)) * h));
-  if (!milkBuf) {
-    milkBuf = document.createElement('canvas');
-    milkBufCtx = milkBuf.getContext('2d');
-    milkPrev = document.createElement('canvas');
-    milkPrevCtx = milkPrev.getContext('2d');
+function ensureSurfaceBuffers(surface, targetW, targetH, maxW = 340, minH = 28) {
+  const bw = Math.max(120, Math.min(maxW, targetW));
+  const bh = Math.max(minH, Math.round((bw / Math.max(1, targetW)) * targetH));
+  if (!surface.buf) {
+    surface.buf = document.createElement('canvas');
+    surface.bufCtx = surface.buf.getContext('2d');
+    surface.prev = document.createElement('canvas');
+    surface.prevCtx = surface.prev.getContext('2d');
   }
-  if (milkBuf.width !== bw || milkBuf.height !== bh) {
-    milkBuf.width = bw;
-    milkBuf.height = bh;
-    milkPrev.width = bw;
-    milkPrev.height = bh;
-    milkBufCtx.fillStyle = '#05070e';
-    milkBufCtx.fillRect(0, 0, bw, bh);
+  if (surface.buf.width !== bw || surface.buf.height !== bh) {
+    surface.buf.width = bw;
+    surface.buf.height = bh;
+    surface.prev.width = bw;
+    surface.prev.height = bh;
+    surface.bufCtx.fillStyle = '#04060d';
+    surface.bufCtx.fillRect(0, 0, bw, bh);
   }
-  return { bw, bh };
+  return { bw, bh, buf: surface.buf, bufCtx: surface.bufCtx, prev: surface.prev, prevCtx: surface.prevCtx };
 }
 
-window.renderMilkdropFrame = function (ctx, canvas, freqData, timeData, mode) {
-  const w = canvas.width;
-  const h = canvas.height;
+function drawCoverAspect(targetCtx, img, cx, cy, r) {
+  const nw = img.naturalWidth;
+  const nh = img.naturalHeight;
+  if (!nw || !nh) return;
+  const size = r * 2;
+  const aspect = nw / nh;
+  let sw = nw, sh = nh, sx = 0, sy = 0;
+  if (aspect > 1) {
+    sw = nh;
+    sx = (nw - sw) * 0.5;
+  } else if (aspect < 1) {
+    sh = nw;
+    sy = (nh - sh) * 0.5;
+  }
+  targetCtx.drawImage(img, sx, sy, sw, sh, cx - r, cy - r, size, size);
+}
+
+let customCoverDataUrl = localStorage.getItem('customPlayerCover') || '';
+let customCoverName = localStorage.getItem('customPlayerCoverName') || '';
+let customCoverImgObj = null;
+
+function applyCustomPlayerPictureUI() {
+  const hasPic = !!customCoverDataUrl;
+  document.body.classList.toggle('has-custom-cover', hasPic);
+
+  const customBox = document.getElementById('nowImgCustom');
+  if (customBox) {
+    if (hasPic) {
+      customBox.innerHTML = `<img src="${customCoverDataUrl}" alt="Custom Cover" style="width: 100%; height: 100%; object-fit: cover;">`;
+    } else {
+      customBox.innerHTML = '';
+    }
+  }
+
+  if (hasPic) {
+    if (!customCoverImgObj || customCoverImgObj.src !== customCoverDataUrl) {
+      customCoverImgObj = new Image();
+      customCoverImgObj.src = customCoverDataUrl;
+    }
+  } else {
+    customCoverImgObj = null;
+  }
+
+  const expandedBg = document.getElementById('expandedBg');
+  if (expandedBg) {
+    if (hasPic) {
+      expandedBg.style.backgroundImage = `url(${customCoverDataUrl})`;
+    } else if (typeof playingRadio !== 'undefined' && playingRadio) {
+      const imgSrc = playingRadio.logo || fallbackImage;
+      expandedBg.style.backgroundImage = `url(${imgSrc})`;
+    }
+  }
+
+  const profileImgBox = document.getElementById('profileAvatarImg');
+  if (profileImgBox) {
+    const src = hasPic ? customCoverDataUrl : 'public/icon-128.png';
+    profileImgBox.innerHTML = `<img src="${src}" alt="Avatar">`;
+  }
+
+  document.querySelectorAll('.menu-avatar-img').forEach((imgEl) => {
+    if (hasPic) {
+      imgEl.src = customCoverDataUrl;
+    } else {
+      imgEl.removeAttribute('src');
+    }
+  });
+
+  const descEl = document.getElementById('customCoverDesc');
+  if (descEl) descEl.innerText = hasPic ? (customCoverName || 'Custom Avatar') : 'Default Avatar';
+
+  const settingsResetBtn = document.getElementById('settingsResetPicBtn');
+  if (settingsResetBtn) settingsResetBtn.style.display = hasPic ? 'inline-flex' : 'none';
+}
+
+function selectCustomPlayerPicture(e) {
+  if (e) e.stopPropagation();
+  closeVizContextMenu();
+  const input = document.getElementById('customCoverFileInput');
+  if (input) {
+    input.value = '';
+    input.click();
+  }
+}
+
+function handleCustomCoverFile(e) {
+  const file = e && e.target && e.target.files && e.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    const rawUrl = reader.result;
+    const tmp = new Image();
+    tmp.onload = () => {
+      try {
+        // Resize cleanly up to 512px max dimension (preserving transparency) so localStorage stays fast & tiny
+        const maxDim = 512;
+        let tw = tmp.naturalWidth;
+        let th = tmp.naturalHeight;
+        if (tw > maxDim || th > maxDim) {
+          const scale = maxDim / Math.max(tw, th);
+          tw = Math.max(1, Math.round(tw * scale));
+          th = Math.max(1, Math.round(th * scale));
+        }
+        const c = document.createElement('canvas');
+        c.width = tw;
+        c.height = th;
+        const cctx = c.getContext('2d');
+        cctx.clearRect(0, 0, tw, th);
+        cctx.drawImage(tmp, 0, 0, tw, th);
+
+        let compressed = c.toDataURL('image/webp', 0.90);
+        if (!compressed || !compressed.startsWith('data:image/webp')) {
+          compressed = c.toDataURL('image/png');
+        }
+
+        localStorage.setItem('customPlayerCover', compressed);
+        localStorage.setItem('customPlayerCoverName', file.name);
+        customCoverDataUrl = compressed;
+        customCoverName = file.name;
+        applyCustomPlayerPictureUI();
+        showToast('Picture updated');
+      } catch (err) {
+        console.error('Failed to store custom picture:', err);
+        showToast('Image too large to save');
+      }
+    };
+    tmp.onerror = () => showToast('Invalid image file');
+    tmp.src = rawUrl;
+  };
+  reader.readAsDataURL(file);
+}
+
+function resetCustomPlayerPicture(e) {
+  if (e) e.stopPropagation();
+  closeVizContextMenu();
+  localStorage.removeItem('customPlayerCover');
+  localStorage.removeItem('customPlayerCoverName');
+  customCoverDataUrl = '';
+  customCoverName = '';
+  applyCustomPlayerPictureUI();
+  showToast('Using station cover');
+}
+
+function getActiveStationCoverImg() {
+  if (customCoverImgObj && customCoverImgObj.complete && customCoverImgObj.naturalWidth > 0) {
+    return customCoverImgObj;
+  }
+  const img = document.querySelector('#nowImg img');
+  return (img && img.complete && img.naturalWidth > 0) ? img : null;
+}
+
+let milkBassAvg = 0.35;
+let milkBassRange = 0.12;
+let milkKick = 0;
+
+function updateMilkKick(subBass, corsSilent, t) {
+  const playing = (typeof isPlaying !== 'undefined') ? !!isPlaying : true;
+  if (!playing) {
+    milkKick *= 0.80;
+    return milkKick;
+  }
+
+  let targetKick = 0;
+  if (corsSilent) {
+    // Punchy ~122 BPM synthetic kick pulse when radio stream lacks CORS FFT access
+    const beatPhase = (t * 1.28) % 1;
+    const primary = Math.pow(Math.max(0, 1 - beatPhase * 4.0), 2.0);
+    const accent = 0.78 + 0.22 * Math.sin(t * 0.64);
+    targetKick = Math.min(1, primary * accent);
+  } else {
+    // Auto-ranging pre-fader transient kick detector (100% independent of speaker volume)
+    milkBassAvg = milkBassAvg * 0.85 + subBass * 0.15;
+    const dev = Math.abs(subBass - milkBassAvg);
+    milkBassRange = Math.max(0.055, milkBassRange * 0.992, dev * 1.8);
+    if (subBass > 0.08) {
+      const punch = (subBass - milkBassAvg * 0.94) / milkBassRange;
+      targetKick = Math.max(0, Math.min(1, punch));
+    }
+  }
+
+  if (targetKick > milkKick) {
+    milkKick = milkKick * 0.15 + targetKick * 0.85;
+  } else {
+    milkKick *= 0.78;
+  }
+  return milkKick;
+}
+
+// 3D Starfield Time-Tunnel pool for 'warp' visualizer (moving vanishing point, zero circular rings)
+let milkWarpStars = [];
+let milkWarpPhase = 0;
+
+function spawnWarpStar(randomDepth = false) {
+  let x = 0, y = 0;
+  for (let tries = 0; tries < 6; tries++) {
+    x = (Math.random() - 0.5) * 2.1;
+    y = (Math.random() - 0.5) * 2.1;
+    if (Math.hypot(x, y) > 0.10) break;
+  }
+  const z = randomDepth ? (0.08 + Math.random() * 0.92) : (0.90 + Math.random() * 0.14);
+  const palette = [195, 215, 250, 290, 42, 175];
+  return {
+    x,
+    y,
+    z,
+    pz: z,
+    hue: palette[Math.floor(Math.random() * palette.length)] + (Math.random() - 0.5) * 24,
+    bright: 0.65 + Math.random() * 0.35,
+    size: 0.75 + Math.random() * 1.15
+  };
+}
+
+function drawWarpStarfield(bufCtx, bw, bh, vx, vy, bass, treble, kick, volMood, isPlayingNow, hueBase) {
+  if (milkWarpStars.length < 96) {
+    while (milkWarpStars.length < 96) milkWarpStars.push(spawnWarpStar(true));
+  }
+
+  const spread = Math.min(bw, bh) * 0.52;
+  const zSpeed = isPlayingNow
+    ? (0.006 + volMood * 0.013 + kick * 0.036 + bass * 0.008)
+    : 0.0022;
+
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'screen';
+  bufCtx.lineCap = 'round';
+
+  for (let i = 0; i < milkWarpStars.length; i++) {
+    const s = milkWarpStars[i];
+    s.pz = s.z;
+    s.z -= zSpeed;
+
+    if (s.z <= 0.035) {
+      milkWarpStars[i] = spawnWarpStar(false);
+      continue;
+    }
+
+    const sx = vx + (s.x / s.z) * spread;
+    const sy = vy + (s.y / s.z) * spread;
+    const px = vx + (s.x / s.pz) * spread;
+    const py = vy + (s.y / s.pz) * spread;
+
+    // Respawn once star flies well past viewport edges
+    if (sx < -40 || sx > bw + 40 || sy < -40 || sy > bh + 40) {
+      milkWarpStars[i] = spawnWarpStar(false);
+      continue;
+    }
+
+    const depth = Math.max(0, Math.min(1, 1 - s.z));
+    const alpha = Math.min(0.92, depth * depth * s.bright * (0.72 + kick * 0.45 + treble * 0.25));
+    if (alpha < 0.03) continue;
+
+    const starHue = (s.hue + hueBase * 0.25) % 360;
+    const lineW = Math.max(0.6, s.size * (0.45 + depth * (1.25 + kick * 0.9)));
+
+    // Luminous warp streak from previous projected depth to current depth
+    bufCtx.strokeStyle = `hsla(${starHue}, 88%, ${Math.round(62 + depth * 26)}%, ${alpha.toFixed(2)})`;
+    bufCtx.lineWidth = lineW;
+    bufCtx.beginPath();
+    bufCtx.moveTo(px, py);
+    bufCtx.lineTo(sx, sy);
+    bufCtx.stroke();
+
+    // Crisp twinkling star point / subtle 4-point cross glint on closer stars
+    const dotR = Math.max(0.65, lineW * 0.65);
+    bufCtx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, alpha * 1.1).toFixed(2)})`;
+    bufCtx.beginPath();
+    bufCtx.arc(sx, sy, dotR, 0, Math.PI * 2);
+    bufCtx.fill();
+
+    if (depth > 0.58 && s.size > 1.25) {
+      const glint = dotR * (2.6 + kick * 2.2);
+      bufCtx.strokeStyle = `hsla(${starHue}, 95%, 82%, ${(alpha * 0.55).toFixed(2)})`;
+      bufCtx.lineWidth = 0.7;
+      bufCtx.beginPath();
+      bufCtx.moveTo(sx - glint, sy);
+      bufCtx.lineTo(sx + glint, sy);
+      bufCtx.moveTo(sx, sy - glint);
+      bufCtx.lineTo(sx, sy + glint);
+      bufCtx.stroke();
+    }
+  }
+
+  bufCtx.restore();
+}
+
+// 1. Cosmic Nebula Clouds (subtle deep-space color depth behind stars)
+function drawWarpNebula(bufCtx, bw, bh, cx, cy, bass, kick, hueBase, phase) {
+  const clouds = [
+    { ox: Math.sin(phase * 0.31) * bw * 0.28, oy: Math.cos(phase * 0.23) * bh * 0.20, r: Math.max(bw, bh) * 0.42, dh: 0, a: 0.10 },
+    { ox: Math.cos(phase * 0.27 + 2.1) * bw * 0.32, oy: Math.sin(phase * 0.19 + 1.4) * bh * 0.24, r: Math.max(bw, bh) * 0.38, dh: 75, a: 0.085 },
+    { ox: Math.sin(phase * 0.21 + 4.0) * bw * 0.24, oy: Math.cos(phase * 0.29 + 3.2) * bh * 0.22, r: Math.max(bw, bh) * 0.34, dh: 205, a: 0.075 }
+  ];
+
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'screen';
+  for (const c of clouds) {
+    const nx = cx + c.ox;
+    const ny = cy + c.oy;
+    const alpha = Math.min(0.18, c.a + bass * 0.05 + kick * 0.045);
+    const h = (hueBase + c.dh) % 360;
+    const g = bufCtx.createRadialGradient(nx, ny, 2, nx, ny, c.r);
+    g.addColorStop(0, `hsla(${h}, 85%, 48%, ${alpha.toFixed(3)})`);
+    g.addColorStop(0.5, `hsla(${(h + 25) % 360}, 80%, 38%, ${(alpha * 0.38).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    bufCtx.fillStyle = g;
+    bufCtx.beginPath();
+    bufCtx.arc(nx, ny, c.r, 0, Math.PI * 2);
+    bufCtx.fill();
+  }
+  bufCtx.restore();
+}
+
+// 2. Volumetric Light Rays radiating softly from the moving vanishing point
+function drawWarpLightRays(bufCtx, bw, bh, cx, cy, mid, kick, hueBase, phase, volMood) {
+  const rayCount = 7;
+  const maxLen = Math.hypot(bw, bh) * 0.78;
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'screen';
+  bufCtx.translate(cx, cy);
+
+  for (let i = 0; i < rayCount; i++) {
+    const angle = (i / rayCount) * Math.PI * 2 + phase * (0.18 + (i % 2) * 0.07) + Math.sin(phase * 0.4 + i) * 0.14;
+    const shimmer = 0.45 + 0.55 * Math.sin(phase * 1.9 + i * 2.1);
+    const alpha = Math.min(0.16, (0.045 + mid * 0.055 + kick * 0.065) * shimmer * (0.35 + 0.65 * volMood));
+    if (alpha < 0.015) continue;
+
+    const spreadAngle = 0.032 + (i % 3) * 0.012;
+    const len = maxLen * (0.68 + 0.32 * shimmer);
+    const h = (hueBase + i * 38) % 360;
+
+    const x1 = Math.cos(angle - spreadAngle) * len;
+    const y1 = Math.sin(angle - spreadAngle) * len;
+    const x2 = Math.cos(angle + spreadAngle) * len;
+    const y2 = Math.sin(angle + spreadAngle) * len;
+
+    const grad = bufCtx.createLinearGradient(0, 0, Math.cos(angle) * len, Math.sin(angle) * len);
+    grad.addColorStop(0, `hsla(${h}, 92%, 68%, ${alpha.toFixed(3)})`);
+    grad.addColorStop(0.45, `hsla(${(h + 20) % 360}, 90%, 58%, ${(alpha * 0.42).toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+    bufCtx.fillStyle = grad;
+    bufCtx.beginPath();
+    bufCtx.moveTo(0, 0);
+    bufCtx.lineTo(x1, y1);
+    bufCtx.lineTo(x2, y2);
+    bufCtx.closePath();
+    bufCtx.fill();
+  }
+  bufCtx.restore();
+}
+
+// 3. Rotating Geometric Diamond & Crystal Shards flying outward in 3D perspective
+let milkWarpShards = [];
+function spawnWarpShard(randomDepth = false) {
+  let x = 0, y = 0;
+  for (let tries = 0; tries < 5; tries++) {
+    x = (Math.random() - 0.5) * 1.9;
+    y = (Math.random() - 0.5) * 1.9;
+    if (Math.hypot(x, y) > 0.16) break;
+  }
+  return {
+    x,
+    y,
+    z: randomDepth ? (0.14 + Math.random() * 0.86) : (0.92 + Math.random() * 0.14),
+    rot: Math.random() * Math.PI * 2,
+    rotSpeed: (Math.random() < 0.5 ? -1 : 1) * (0.03 + Math.random() * 0.055),
+    sides: Math.random() < 0.65 ? 4 : 3, // diamonds & triangles (zero circles)
+    hueOff: Math.floor(Math.random() * 360),
+    size: 2.0 + Math.random() * 2.4
+  };
+}
+
+function drawWarpShards(bufCtx, bw, bh, vx, vy, bass, kick, volMood, isPlayingNow, hueBase) {
+  if (milkWarpShards.length < 16) {
+    while (milkWarpShards.length < 16) milkWarpShards.push(spawnWarpShard(true));
+  }
+  const spread = Math.min(bw, bh) * 0.52;
+  const zSpeed = isPlayingNow ? (0.0045 + volMood * 0.0085 + kick * 0.022) : 0.0015;
+
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < milkWarpShards.length; i++) {
+    const sh = milkWarpShards[i];
+    sh.z -= zSpeed;
+    sh.rot += sh.rotSpeed * (isPlayingNow ? (0.7 + kick * 1.2) : 0.25);
+
+    if (sh.z <= 0.06) {
+      milkWarpShards[i] = spawnWarpShard(false);
+      continue;
+    }
+
+    const sx = vx + (sh.x / sh.z) * spread;
+    const sy = vy + (sh.y / sh.z) * spread;
+    if (sx < -30 || sx > bw + 30 || sy < -30 || sy > bh + 30) {
+      milkWarpShards[i] = spawnWarpShard(false);
+      continue;
+    }
+
+    const depth = Math.max(0, Math.min(1, 1 - sh.z));
+    const alpha = Math.min(0.75, depth * depth * (0.55 + kick * 0.40));
+    if (alpha < 0.04) continue;
+
+    const r = sh.size * (0.45 + depth * (1.25 + bass * 0.5));
+    const h = (hueBase + sh.hueOff) % 360;
+
+    bufCtx.save();
+    bufCtx.translate(sx, sy);
+    bufCtx.rotate(sh.rot);
+    bufCtx.beginPath();
+    if (sh.sides === 4) {
+      // Sleek elongated crystal diamond
+      bufCtx.moveTo(0, -r * 1.35);
+      bufCtx.lineTo(r * 0.72, 0);
+      bufCtx.lineTo(0, r * 1.35);
+      bufCtx.lineTo(-r * 0.72, 0);
+    } else {
+      // Crisp geometric prism triangle
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2 - Math.PI / 2;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (k === 0) bufCtx.moveTo(px, py);
+        else bufCtx.lineTo(px, py);
+      }
+    }
+    bufCtx.closePath();
+    bufCtx.fillStyle = `hsla(${h}, 92%, 64%, ${(alpha * 0.26).toFixed(2)})`;
+    bufCtx.fill();
+    bufCtx.strokeStyle = `hsla(${h}, 96%, 72%, ${alpha.toFixed(2)})`;
+    bufCtx.lineWidth = 0.9 + depth * 0.6;
+    bufCtx.stroke();
+    bufCtx.restore();
+  }
+  bufCtx.restore();
+}
+
+// 4. Occasional Shooting Stars / Meteors streaking diagonally across space
+let milkWarpMeteors = [];
+function drawWarpMeteors(bufCtx, bw, bh, treble, kick, volMood, isPlayingNow, hueBase) {
+  if (isPlayingNow && milkWarpMeteors.length < 2) {
+    const chance = (0.005 + treble * 0.018 + kick * 0.025) * volMood;
+    if (Math.random() < chance) {
+      const fromLeft = Math.random() < 0.5;
+      const angle = fromLeft
+        ? (0.35 + Math.random() * 0.55)
+        : (Math.PI - 0.35 - Math.random() * 0.55);
+      const speed = 5.5 + Math.random() * 4.5 + kick * 3.0;
+      milkWarpMeteors.push({
+        x: fromLeft ? -10 : bw + 10,
+        y: Math.random() * bh * 0.55,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        len: 28 + Math.random() * 34,
+        life: 1.0,
+        hue: (hueBase + 40 + Math.random() * 140) % 360
+      });
+    }
+  }
+
+  if (milkWarpMeteors.length === 0) return;
+
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'screen';
+  bufCtx.lineCap = 'round';
+  for (let i = milkWarpMeteors.length - 1; i >= 0; i--) {
+    const m = milkWarpMeteors[i];
+    m.x += m.vx;
+    m.y += m.vy;
+    m.life -= 0.024;
+    if (m.life <= 0 || m.x < -80 || m.x > bw + 80 || m.y > bh + 80) {
+      milkWarpMeteors.splice(i, 1);
+      continue;
+    }
+    const mag = Math.hypot(m.vx, m.vy) || 1;
+    const tx = m.x - (m.vx / mag) * m.len;
+    const ty = m.y - (m.vy / mag) * m.len;
+    const alpha = Math.min(0.88, m.life * 1.1);
+
+    const g = bufCtx.createLinearGradient(m.x, m.y, tx, ty);
+    g.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(2)})`);
+    g.addColorStop(0.3, `hsla(${m.hue}, 96%, 70%, ${(alpha * 0.72).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+    bufCtx.strokeStyle = g;
+    bufCtx.lineWidth = 1.6;
+    bufCtx.beginPath();
+    bufCtx.moveTo(m.x, m.y);
+    bufCtx.lineTo(tx, ty);
+    bufCtx.stroke();
+  }
+  bufCtx.restore();
+}
+
+// 5. Organic Orbiting Fireflies dancing around the moving cover/custom photo
+let milkWarpFireflies = [];
+function ensureWarpFireflies() {
+  if (milkWarpFireflies.length >= 7) return;
+  for (let i = milkWarpFireflies.length; i < 7; i++) {
+    milkWarpFireflies.push({
+      phase: (i / 7) * Math.PI * 2,
+      freqX: 0.7 + (i % 3) * 0.35 + Math.random() * 0.2,
+      freqY: 0.9 + ((i + 1) % 3) * 0.32 + Math.random() * 0.2,
+      tilt: (i / 7) * Math.PI,
+      radiusMult: 1.24 + (i % 3) * 0.22,
+      hueOff: i * 52,
+      trail: []
+    });
+  }
+}
+
+function drawWarpFireflies(ctx, w, h, cxFrac, cyFrac, sizeMult, kick, volMood, isPlayingNow, hueBase) {
+  ensureWarpFireflies();
+  const cx = w * cxFrac;
+  const cy = h * cyFrac;
+  const baseR = Math.min(w, h) * 0.195 * sizeMult * (1 + kick * 0.16);
+  const step = isPlayingNow ? (0.022 + volMood * 0.022 + kick * 0.028) : 0.008;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.lineCap = 'round';
+
+  for (const f of milkWarpFireflies) {
+    f.phase += step;
+    const lx = Math.cos(f.phase * f.freqX) * baseR * f.radiusMult;
+    const ly = Math.sin(f.phase * f.freqY) * baseR * (f.radiusMult * 0.62);
+    const cosT = Math.cos(f.tilt);
+    const sinT = Math.sin(f.tilt);
+    const fx = cx + lx * cosT - ly * sinT;
+    const fy = cy + lx * sinT + ly * cosT;
+
+    f.trail.push([fx, fy]);
+    if (f.trail.length > 7) f.trail.shift();
+
+    const hue = (hueBase + f.hueOff) % 360;
+    const alpha = Math.min(0.88, 0.45 + volMood * 0.30 + kick * 0.25);
+
+    if (f.trail.length >= 2) {
+      for (let j = 1; j < f.trail.length; j++) {
+        const segA = (j / f.trail.length) * alpha * 0.55;
+        ctx.strokeStyle = `hsla(${hue}, 96%, 68%, ${segA.toFixed(2)})`;
+        ctx.lineWidth = (j / f.trail.length) * 1.8;
+        ctx.beginPath();
+        ctx.moveTo(f.trail[j - 1][0], f.trail[j - 1][1]);
+        ctx.lineTo(f.trail[j][0], f.trail[j][1]);
+        ctx.stroke();
+      }
+    }
+
+    const glowR = 5.5 + kick * 4.5;
+    const g = ctx.createRadialGradient(fx, fy, 0.3, fx, fy, glowR);
+    g.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(2)})`);
+    g.addColorStop(0.4, `hsla(${hue}, 96%, 64%, ${(alpha * 0.65).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(fx, fy, glowR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawMilkStationCover(ctx, w, h, bass, t, glowHue, customRgb, kick = 0, cxFrac = 0.5, cyFrac = 0.37, sizeMult = 1.0) {
+  const img = getActiveStationCoverImg();
+  if (!img) return;
+
+  const pulse = 1 + kick * 0.20 + bass * 0.03;
+  const cx = w * cxFrac;
+  const cy = h * cyFrac;
+  const r = Math.min(w, h) * 0.195 * sizeMult * pulse;
+
+  const auraAlpha = Math.min(0.68, 0.36 + kick * 0.30);
+  const glowInner = customRgb ? `rgba(${customRgb}, ${auraAlpha.toFixed(2)})` : `hsla(${glowHue}, 94%, 64%, ${auraAlpha.toFixed(2)})`;
+  const glowMid = customRgb ? `rgba(${customRgb}, ${(0.10 + kick * 0.10).toFixed(2)})` : `hsla(${glowHue}, 92%, 60%, ${(0.10 + kick * 0.10).toFixed(2)})`;
+  const ringCol = customRgb ? `rgba(${customRgb}, ${(0.52 + kick * 0.42).toFixed(2)})` : `hsla(${glowHue}, 96%, 72%, ${(0.52 + kick * 0.42).toFixed(2)})`;
+
+  // Tight audio-reactive aura behind cover (keeps outer MilkDrop waves & sparks crisp)
+  const auraR = r * (1.28 + kick * 0.28);
+  ctx.save();
+  const aura = ctx.createRadialGradient(cx, cy, r * 0.78, cx, cy, auraR);
+  aura.addColorStop(0, glowInner);
+  aura.addColorStop(0.55, glowMid);
+  aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.globalCompositeOperation = 'screen';
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Circular cover artwork with feathered inner vignette so edges melt into MilkDrop
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.globalAlpha = 0.94;
+  drawCoverAspect(ctx, img, cx, cy, r);
+
+  const vig = ctx.createRadialGradient(cx, cy, r * 0.62, cx, cy, r);
+  vig.addColorStop(0, 'rgba(4, 6, 14, 0)');
+  vig.addColorStop(0.78, 'rgba(4, 6, 14, 0.18)');
+  vig.addColorStop(1, 'rgba(4, 6, 14, 0.72)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  ctx.restore();
+
+  // Expanding shockwave ring on bass kick hits
+  if (kick > 0.22) {
+    const waveR = r * (1.03 + (1 - kick) * 0.34);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.strokeStyle = customRgb
+      ? `rgba(${customRgb}, ${(kick * 0.65).toFixed(2)})`
+      : `hsla(${(glowHue + 35) % 360}, 100%, 76%, ${(kick * 0.65).toFixed(2)})`;
+    ctx.lineWidth = 1.5 + kick * 2.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, waveR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Luminous reactive rim
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.strokeStyle = ringCol;
+  ctx.lineWidth = 1.6 + kick * 3.0;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ==========================================
+// UNIFIED 2D MILKDROP SURFACE ENGINE (Single Player, Top Bar & Dynamic Island)
+// One renderer — every built-in & custom .milk preset works identically at any canvas size!
+// ==========================================
+function renderMilkdropSurface(ctx, w, h, surface, freqData, timeData, mode, opts = {}) {
   if (w === 0 || h === 0) return;
 
-  const { bw, bh } = ensureMilkBuffers(w, h);
+  const showCover = !!opts.showCover;
+  const cyBase = typeof opts.cyBase === 'number' ? opts.cyBase : 0.5;
+  const maxBufW = opts.maxBufW || 340;
+  const minBufH = opts.minBufH || 28;
+  const recordingTint = !!opts.recording;
+
+  const { bw, bh, buf, bufCtx, prev, prevCtx } = ensureSurfaceBuffers(surface, w, h, maxBufW, minBufH);
+  const isMini = h < 90;
+
   milkFrame++;
   const t = milkFrame * 0.025;
 
-  // Compute bass, mid, treble energy
-  let bass = 0, mid = 0, treble = 0;
-  for (let i = 0; i < 6; i++) bass += freqData[i] || 0;
-  for (let i = 6; i < 28; i++) mid += freqData[i] || 0;
-  for (let i = 28; i < Math.min(64, freqData.length); i++) treble += freqData[i] || 0;
-  bass /= (6 * 255);
-  mid /= (22 * 255);
-  treble /= (36 * 255);
+  // Pre-fader FFT energy (100% independent of speaker volume slider!)
+  let subBass = 0, rawBass = 0, rawMid = 0, rawTreble = 0;
+  for (let i = 0; i < 5; i++) subBass += freqData[i] || 0;
+  for (let i = 0; i < 6; i++) rawBass += freqData[i] || 0;
+  for (let i = 6; i < 28; i++) rawMid += freqData[i] || 0;
+  for (let i = 28; i < Math.min(64, freqData.length); i++) rawTreble += freqData[i] || 0;
+  subBass /= (5 * 255);
+  rawBass /= (6 * 255);
+  rawMid /= (22 * 255);
+  rawTreble /= (36 * 255);
 
-  // Organic fallback if stream has CORS-restricted zero FFT
-  const corsSilent = (bass + mid + treble) < 0.01;
+  const isCurrentlyPlaying = (typeof isPlaying !== 'undefined') && isPlaying;
+  const corsSilent = isCurrentlyPlaying && (rawBass + rawMid + rawTreble) < 0.01;
+  const curVol = (typeof getMasterVolume === 'function') ? getMasterVolume() : (typeof audio !== 'undefined' ? audio.volume : 1);
+  const volMood = isCurrentlyPlaying
+    ? Math.min(1.0, 0.08 + Math.pow(Math.min(1, Math.max(0, curVol) / 0.45), 0.85) * 0.92)
+    : 0.08;
+
+  const kick = isCurrentlyPlaying ? (updateMilkKick(subBass, corsSilent, t) * volMood) : 0;
+
+  let bass = isCurrentlyPlaying ? (Math.min(0.56, rawBass * 0.62) * volMood) : 0.03;
+  let mid = isCurrentlyPlaying ? (Math.min(0.52, rawMid * 0.62) * volMood) : 0.03;
+  let treble = isCurrentlyPlaying ? (Math.min(0.50, rawTreble * 0.62) * volMood) : 0.02;
+
   if (corsSilent) {
-    bass = 0.35 + Math.sin(t * 2.1) * 0.22 + Math.sin(t * 4.3) * 0.1;
-    mid = 0.30 + Math.cos(t * 1.7) * 0.18;
-    treble = 0.25 + Math.sin(t * 3.5) * 0.15;
+    bass = (0.14 + kick * 0.34 + Math.sin(t * 2.1) * 0.06) * (0.35 + 0.65 * volMood);
+    mid = (0.16 + Math.cos(t * 1.7) * 0.10 + kick * 0.12) * (0.35 + 0.65 * volMood);
+    treble = (0.14 + Math.sin(t * 3.5) * 0.08 + kick * 0.10) * (0.35 + 0.65 * volMood);
   }
 
-  // Pick active preset (Auto cycles built-ins + any custom .milk presets every 18s)
-  let preset = mode;
-  if (mode === 'auto') {
+  // Pick active preset (Auto cycles ALL built-ins + custom .milk presets every 18s)
+  let preset = mode === 'classic' ? 'ribbon' : mode;
+  if (preset === 'auto') {
     const pool = [...MILK_PRESETS, ...customMilkPresets.map((p) => p.id)];
     const elapsedSec = Math.floor((Date.now() - milkAutoStart) / 1000);
     preset = pool[Math.floor(elapsedSec / 18) % pool.length];
   }
 
-  // Render custom .milk preset if selected
+  // Render custom .milk preset on ANY surface size
   const customPreset = customMilkMap.get(preset);
-  if (customPreset && customPreset.parsed) {
+  if (customPreset && customPreset.parsed && !recordingTint) {
     milkHue = (milkHue + 0.5 + bass * 2.0) % 360;
+    const p = customPreset.parsed;
+    const hasOwnArt = !!(customPreset.imageEl || p.silhouette === 'angel');
     renderParsedMilkPreset(
-      milkBufCtx, milkPrevCtx, milkBuf, milkPrev,
-      bw, bh, freqData, timeData, customPreset.parsed,
-      bass, mid, treble, t, corsSilent, milkHue * 0.017, customPreset.imageEl
+      bufCtx, prevCtx, buf, prev,
+      bw, bh, freqData, timeData, p,
+      bass, mid, treble, t, corsSilent, milkHue * 0.017, customPreset.imageEl, kick
     );
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, w, h);
-    ctx.drawImage(milkBuf, 0, 0, w, h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(buf, 0, 0, w, h);
     ctx.restore();
+    if (showCover && !hasOwnArt && p.stationCover) {
+      const rgb = `${Math.round(p.waveR * 255)}, ${Math.round(p.waveG * 255)}, ${Math.round(p.waveB * 255)}`;
+      drawMilkStationCover(ctx, w, h, bass, t, milkHue, rgb, kick, p.cx || 0.5, p.cy ? Math.min(0.46, p.cy) : cyBase);
+    }
     return;
   }
 
-  milkHue = (milkHue + 0.45 + bass * 2.4 + treble * 1.2) % 360;
-  const cx = bw * 0.5;
-  const cy = bh * 0.44;
+  milkHue = recordingTint
+    ? (350 + Math.sin(t * 2) * 14 + 360) % 360
+    : (milkHue + 0.45 + bass * 2.4 + treble * 1.2) % 360;
 
-  // 1. Snapshot current buffer into milkPrev
-  milkPrevCtx.globalCompositeOperation = 'source-over';
-  milkPrevCtx.clearRect(0, 0, bw, bh);
-  milkPrevCtx.drawImage(milkBuf, 0, 0);
+  let cxFrac = 0.5;
+  let cyFrac = cyBase;
+  if (preset === 'warp') {
+    const driftSpeed = isCurrentlyPlaying ? (0.45 + volMood * 0.55 + kick * 0.35) : 0.16;
+    milkWarpPhase += 0.016 * driftSpeed;
+    cxFrac = 0.5 + Math.sin(milkWarpPhase * 0.85) * (isMini ? 0.24 : 0.17) + Math.cos(milkWarpPhase * 0.47) * 0.06;
+    cyFrac = cyBase + Math.cos(milkWarpPhase * 0.68) * (isMini ? 0.16 : 0.10) + Math.sin(milkWarpPhase * 0.39) * 0.04;
+  }
+  const cx = bw * cxFrac;
+  const cy = bh * cyFrac;
 
-  // 2. Classic MilkDrop feedback warp (zoom + slight rotation + soft trail decay)
-  const zoom = preset === 'ribbon'
-    ? 1.016 + bass * 0.032
-    : preset === 'kaleido'
-      ? 1.022 + bass * 0.048
-      : 1.028 + bass * 0.055;
-  const rot = preset === 'ribbon'
-    ? Math.sin(t * 0.5) * 0.008
-    : preset === 'kaleido'
-      ? (0.011 + mid * 0.018) * (Math.sin(t * 0.25) >= 0 ? 1 : -1)
-      : 0.014 + mid * 0.022;
+  // 1. Snapshot current buffer into prev
+  prevCtx.globalCompositeOperation = 'source-over';
+  prevCtx.clearRect(0, 0, bw, bh);
+  prevCtx.drawImage(buf, 0, 0);
 
-  milkBufCtx.save();
-  milkBufCtx.globalCompositeOperation = 'source-over';
-  milkBufCtx.fillStyle = preset === 'ribbon' ? 'rgba(5, 7, 15, 0.10)' : 'rgba(5, 7, 15, 0.085)';
-  milkBufCtx.fillRect(0, 0, bw, bh);
+  // 2. MilkDrop feedback warp
+  const zoom = preset === 'warp'
+    ? 1.022 + kick * 0.042 + bass * 0.018
+    : preset === 'ribbon'
+      ? 1.016 + bass * 0.032
+      : preset === 'kaleido'
+        ? 1.022 + bass * 0.048
+        : 1.028 + bass * 0.055;
+  const rot = isMini
+    ? 0
+    : preset === 'warp'
+      ? Math.sin(milkWarpPhase * 0.42) * 0.006
+      : preset === 'ribbon'
+        ? Math.sin(t * 0.5) * 0.008
+        : preset === 'kaleido'
+          ? (0.011 + mid * 0.018) * (Math.sin(t * 0.25) >= 0 ? 1 : -1)
+          : 0.014 + mid * 0.022;
 
-  milkBufCtx.translate(cx, cy);
-  milkBufCtx.rotate(rot);
-  milkBufCtx.scale(zoom, zoom);
-  milkBufCtx.globalAlpha = 0.92;
-  milkBufCtx.drawImage(milkPrev, -cx, -cy);
-  milkBufCtx.restore();
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'source-over';
+  bufCtx.fillStyle = preset === 'warp' ? '#03050c' : '#04060d';
+  bufCtx.fillRect(0, 0, bw, bh);
 
-  // Helper: read normalized waveform sample (-1..1)
+  bufCtx.translate(cx, cy);
+  bufCtx.rotate(rot);
+  bufCtx.scale(zoom, zoom);
+  bufCtx.globalAlpha = preset === 'warp' ? 0.74 : (preset === 'ribbon' ? 0.80 : 0.82);
+  bufCtx.drawImage(prev, -cx, -cy);
+  bufCtx.restore();
+
+  if (preset === 'warp') {
+    drawWarpNebula(bufCtx, bw, bh, cx, cy, bass, kick, milkHue, milkWarpPhase);
+    drawWarpLightRays(bufCtx, bw, bh, cx, cy, mid, kick, milkHue, milkWarpPhase, volMood);
+    drawWarpStarfield(bufCtx, bw, bh, cx, cy, bass, treble, kick, volMood, isCurrentlyPlaying, milkHue);
+    drawWarpShards(bufCtx, bw, bh, cx, cy, bass, kick, volMood, isCurrentlyPlaying, milkHue);
+    drawWarpMeteors(bufCtx, bw, bh, treble, kick, volMood, isCurrentlyPlaying, milkHue);
+
+    const waveCycle = Math.sin(milkWarpPhase * 0.34);
+    const waveVis = isCurrentlyPlaying
+      ? Math.max(0, (waveCycle - 0.18) / 0.82) * Math.min(1, 0.35 + volMood * 0.75)
+      : 0;
+    if (waveVis > 0.02) {
+      const pts = 56;
+      const tilt = isMini ? 0 : Math.sin(milkWarpPhase * 0.23) * 0.38;
+      bufCtx.save();
+      bufCtx.globalCompositeOperation = 'screen';
+      bufCtx.lineCap = 'round';
+      bufCtx.lineJoin = 'round';
+      bufCtx.translate(cx, cy);
+      bufCtx.rotate(tilt);
+
+      for (let layer = 0; layer < 2; layer++) {
+        const yOff = (layer === 0 ? -1 : 1) * Math.max(3, bh * 0.035);
+        const wHue = recordingTint ? (350 + layer * 14) % 360 : (milkHue + layer * 110) % 360;
+        bufCtx.beginPath();
+        for (let i = 0; i <= pts; i++) {
+          const frac = i / pts;
+          const x = (frac - 0.5) * bw * 1.25;
+          const env = Math.sin(frac * Math.PI);
+          let wv = 0;
+          if (!corsSilent && timeData && timeData.length > 0) {
+            const ti = Math.floor(((i + layer * 14) % pts) / pts * timeData.length);
+            wv = ((timeData[ti] - 128) / 128) * (0.18 + 0.34 * volMood);
+          } else {
+            wv = Math.sin(frac * Math.PI * 4 + t * 3.0 + layer) * (0.24 + bass * 0.32);
+          }
+          const ampScale = Math.min(1, bh / 140);
+          const y = yOff + wv * (24 + kick * 32 + bass * 18) * env * ampScale
+            + Math.sin(frac * 6 + t * 2.4 + layer * 1.6) * (8 + mid * 12) * env * ampScale;
+          if (i === 0) bufCtx.moveTo(x, y);
+          else bufCtx.lineTo(x, y);
+        }
+        bufCtx.strokeStyle = `hsla(${wHue}, 95%, 60%, ${(waveVis * (layer === 0 ? 0.68 : 0.48)).toFixed(2)})`;
+        bufCtx.lineWidth = (layer === 0 ? 1.8 : 1.3) + kick * 1.4;
+        bufCtx.stroke();
+      }
+      bufCtx.restore();
+    }
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(buf, 0, 0, w, h);
+    ctx.restore();
+
+    if (showCover) {
+      const sizeMult = Math.max(0.46, Math.min(1.06,
+        0.76 + Math.sin(milkWarpPhase * 0.50) * 0.24 + Math.cos(milkWarpPhase * 0.27) * 0.10
+      ));
+      drawMilkStationCover(ctx, w, h, bass, t, milkHue, null, kick, cxFrac, cyFrac, sizeMult);
+      drawWarpFireflies(ctx, w, h, cxFrac, cyFrac, sizeMult, kick, volMood, isCurrentlyPlaying, milkHue);
+    }
+    return;
+  }
+
+  // Helper: pre-fader waveform sample (-1..1)
+  const waveAmp = 0.14 + 0.36 * volMood;
   const sampleWave = (idx, total) => {
     if (!corsSilent && timeData && timeData.length > 0) {
       const ti = Math.floor((idx / total) * timeData.length);
-      return (timeData[ti] - 128) / 128;
+      return ((timeData[ti] - 128) / 128) * waveAmp;
     }
     const p = (idx / total) * Math.PI * 4;
-    return Math.sin(p + t * 3.2) * (0.35 + bass * 0.4) + Math.cos(p * 2.1 - t * 2.4) * (0.2 + mid * 0.35);
+    return (Math.sin(p + t * 3.2) * (0.24 + bass * 0.32) + Math.cos(p * 2.1 - t * 2.4) * (0.14 + mid * 0.26)) * (0.35 + 0.65 * volMood);
   };
 
-  // 3. Draw additive neon audio-reactive geometry onto feedback buffer
-  milkBufCtx.save();
-  milkBufCtx.globalCompositeOperation = 'lighter';
-  milkBufCtx.lineCap = 'round';
-  milkBufCtx.lineJoin = 'round';
+  // 3. Color-safe neon geometry (scales proportionally to ANY surface size: full stage, Top Bar, or Island)
+  const unit = Math.min(bw, bh);
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'screen';
+  bufCtx.lineCap = 'round';
+  bufCtx.lineJoin = 'round';
 
   if (preset === 'vortex') {
-    const pts = 72;
-    const baseR = Math.min(bw, bh) * (0.19 + bass * 0.14);
-
-    // Primary glowing oscilloscope ring
-    milkBufCtx.beginPath();
-    for (let i = 0; i <= pts; i++) {
-      const a = (i / pts) * Math.PI * 2 + t * 0.7;
-      const wv = sampleWave(i % pts, pts);
-      const r = baseR + wv * (34 + bass * 42) + Math.sin(a * 3 + t * 2) * (6 + mid * 14);
-      const x = cx + Math.cos(a) * r;
-      const y = cy + Math.sin(a) * r;
-      if (i === 0) milkBufCtx.moveTo(x, y);
-      else milkBufCtx.lineTo(x, y);
-    }
-    milkBufCtx.closePath();
-    milkBufCtx.strokeStyle = `hsla(${milkHue}, 95%, 64%, 0.85)`;
-    milkBufCtx.lineWidth = 2.0 + bass * 2.2;
-    milkBufCtx.stroke();
-
-    // Counter-rotating complementary inner ribbon
-    milkBufCtx.beginPath();
-    for (let i = 0; i <= pts; i++) {
-      const a = -(i / pts) * Math.PI * 2 - t * 1.1;
-      const wv = sampleWave((i * 2) % pts, pts);
-      const r = baseR * 0.62 + wv * (22 + mid * 30);
-      const x = cx + Math.cos(a) * r;
-      const y = cy + Math.sin(a) * r;
-      if (i === 0) milkBufCtx.moveTo(x, y);
-      else milkBufCtx.lineTo(x, y);
-    }
-    milkBufCtx.closePath();
-    milkBufCtx.strokeStyle = `hsla(${(milkHue + 130) % 360}, 95%, 68%, 0.72)`;
-    milkBufCtx.lineWidth = 1.6;
-    milkBufCtx.stroke();
-  } else if (preset === 'kaleido') {
-    const folds = 6;
-    const steps = 28;
-    const maxR = Math.min(bw, bh) * (0.30 + bass * 0.14);
-
-    for (let f = 0; f < folds; f++) {
-      const baseAngle = (f / folds) * Math.PI * 2 + t * 0.45;
-      milkBufCtx.save();
-      milkBufCtx.translate(cx, cy);
-      milkBufCtx.rotate(baseAngle);
-
-      milkBufCtx.beginPath();
-      for (let i = 0; i <= steps; i++) {
-        const frac = i / steps;
-        const wv = sampleWave(i, steps);
-        const r = 16 + frac * maxR;
-        const spread = wv * (24 + mid * 32) * Math.sin(frac * Math.PI);
-        const x = Math.cos(frac * 1.1) * r;
-        const y = spread + Math.sin(frac * 3 + t * 2) * (10 + bass * 18);
-        if (i === 0) milkBufCtx.moveTo(x, y);
-        else milkBufCtx.lineTo(x, y);
+    if (isMini) {
+      const pts = 64;
+      for (let layer = 0; layer < 2; layer++) {
+        const hue = recordingTint ? (350 + layer * 14) % 360 : (milkHue + layer * 135) % 360;
+        const phase = layer * Math.PI;
+        bufCtx.beginPath();
+        for (let i = 0; i <= pts; i++) {
+          const frac = i / pts;
+          const x = frac * bw;
+          const wv = sampleWave((i + layer * 16) % pts, pts);
+          const y = cy + Math.sin(frac * Math.PI * 7 + t * 3.2 + phase) * (bh * 0.24) + wv * (bh * 0.42);
+          if (i === 0) bufCtx.moveTo(x, y);
+          else bufCtx.lineTo(x, y);
+        }
+        bufCtx.strokeStyle = `hsla(${hue}, 95%, 60%, 0.78)`;
+        bufCtx.lineWidth = 1.6 + kick * 1.4;
+        bufCtx.stroke();
       }
-      milkBufCtx.strokeStyle = `hsla(${(milkHue + f * 32) % 360}, 95%, 64%, 0.72)`;
-      milkBufCtx.lineWidth = 1.6 + bass * 1.6;
-      milkBufCtx.stroke();
-      milkBufCtx.restore();
-    }
+    } else {
+      const pts = 72;
+      const baseR = unit * (0.28 + kick * 0.055 + bass * 0.035);
+      bufCtx.beginPath();
+      for (let i = 0; i <= pts; i++) {
+        const a = (i / pts) * Math.PI * 2 + t * 0.7;
+        const wv = sampleWave(i % pts, pts);
+        const r = baseR + wv * (22 + kick * 26 + bass * 14) + Math.sin(a * 3 + t * 2) * (5 + mid * 10);
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (i === 0) bufCtx.moveTo(x, y);
+        else bufCtx.lineTo(x, y);
+      }
+      bufCtx.closePath();
+      bufCtx.strokeStyle = `hsla(${milkHue}, 95%, 56%, 0.76)`;
+      bufCtx.lineWidth = 1.8 + kick * 1.5;
+      bufCtx.stroke();
 
-    // Center bass starburst ring
-    if (bass > 0.45) {
-      milkBufCtx.beginPath();
-      milkBufCtx.arc(cx, cy, 18 + bass * 48, 0, Math.PI * 2);
-      milkBufCtx.strokeStyle = `hsla(${(milkHue + 180) % 360}, 100%, 75%, ${(bass - 0.35) * 0.9})`;
-      milkBufCtx.lineWidth = 1.8;
-      milkBufCtx.stroke();
+      bufCtx.beginPath();
+      for (let i = 0; i <= pts; i++) {
+        const a = -(i / pts) * Math.PI * 2 - t * 1.1;
+        const wv = sampleWave((i * 2) % pts, pts);
+        const r = baseR * 1.24 + wv * (16 + mid * 20);
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (i === 0) bufCtx.moveTo(x, y);
+        else bufCtx.lineTo(x, y);
+      }
+      bufCtx.closePath();
+      bufCtx.strokeStyle = `hsla(${(milkHue + 135) % 360}, 95%, 58%, 0.64)`;
+      bufCtx.lineWidth = 1.4 + bass * 0.9;
+      bufCtx.stroke();
+    }
+  } else if (preset === 'kaleido') {
+    if (isMini) {
+      for (let layer = 0; layer < 2; layer++) {
+        const hue = recordingTint ? (350 + layer * 16) % 360 : (milkHue + layer * 125) % 360;
+        for (const dir of [-1, 1]) {
+          bufCtx.beginPath();
+          for (let i = 0; i <= 36; i++) {
+            const frac = i / 36;
+            const x = cx + dir * frac * (bw * 0.5);
+            const wv = sampleWave((i + layer * 11) % 36, 36);
+            const y = cy + wv * (bh * 0.44) * (0.4 + 0.6 * Math.sin(frac * Math.PI))
+              + Math.sin(frac * 8 - t * 3 + layer * 1.5) * (bh * 0.14);
+            if (i === 0) bufCtx.moveTo(x, y);
+            else bufCtx.lineTo(x, y);
+          }
+          bufCtx.strokeStyle = `hsla(${hue}, 95%, 60%, 0.76)`;
+          bufCtx.lineWidth = 1.6 + kick * 1.4;
+          bufCtx.stroke();
+        }
+      }
+    } else {
+      const folds = 8;
+      const steps = 28;
+      const rStart = unit * 0.21;
+      const spanR = unit * (0.35 + kick * 0.11 + bass * 0.05);
+
+      for (let f = 0; f < folds; f++) {
+        const baseAngle = (f / folds) * Math.PI * 2 + t * 0.45;
+        bufCtx.save();
+        bufCtx.translate(cx, cy);
+        bufCtx.rotate(baseAngle);
+
+        bufCtx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const frac = i / steps;
+          const wv = sampleWave(i, steps);
+          const r = rStart + frac * spanR;
+          const spread = wv * (18 + mid * 22 + kick * 14) * Math.sin(frac * Math.PI);
+          const x = Math.cos(frac * 0.85) * r;
+          const y = spread + Math.sin(frac * 3 + t * 2.2) * (8 + bass * 12);
+          if (i === 0) bufCtx.moveTo(x, y);
+          else bufCtx.lineTo(x, y);
+        }
+        bufCtx.strokeStyle = `hsla(${(milkHue + f * 36) % 360}, 95%, 56%, 0.68)`;
+        bufCtx.lineWidth = 1.5 + kick * 1.2;
+        bufCtx.stroke();
+        bufCtx.restore();
+      }
+
+      if (kick > 0.28) {
+        bufCtx.beginPath();
+        bufCtx.arc(cx, cy, unit * (0.24 + kick * 0.18), 0, Math.PI * 2);
+        bufCtx.strokeStyle = `hsla(${(milkHue + 180) % 360}, 96%, 62%, ${Math.min(0.75, kick * 0.72).toFixed(2)})`;
+        bufCtx.lineWidth = 1.5 + kick * 1.2;
+        bufCtx.stroke();
+      }
     }
   } else {
-    // 'ribbon' — Classic Geiss flowing oscilloscope plasma waves
+    // 'ribbon' — Flowing neon plasma ribbons scaled cleanly to canvas height
     const pts = 64;
-    for (let layer = 0; layer < 2; layer++) {
-      const yBase = cy + (layer === 0 ? -18 : 26) + Math.sin(t * (1.1 + layer * 0.6)) * 22;
-      milkBufCtx.beginPath();
+    const offsets = isMini ? [-bh * 0.14, bh * 0.14] : [-bh * 0.16, 0, bh * 0.16];
+    const ampScale = Math.min(1, bh / 120);
+    for (let layer = 0; layer < offsets.length; layer++) {
+      const yBase = cy + offsets[layer] + Math.sin(t * (1.1 + layer * 0.5)) * (16 * ampScale);
+      bufCtx.beginPath();
       for (let i = 0; i <= pts; i++) {
         const x = (i / pts) * bw;
-        const wv = sampleWave((i + layer * 16) % pts, pts);
-        const env = Math.sin((i / pts) * Math.PI);
-        const y = yBase + wv * (44 + bass * 52) * env + Math.sin((i / pts) * 6 + t * 2.5 + layer) * (12 + mid * 16);
-        if (i === 0) milkBufCtx.moveTo(x, y);
-        else milkBufCtx.lineTo(x, y);
+        const wv = sampleWave((i + layer * 13) % pts, pts);
+        const env = 0.3 + 0.7 * Math.sin((i / pts) * Math.PI);
+        const y = yBase + wv * (26 + kick * 34 + bass * 18) * env * ampScale
+          + Math.sin((i / pts) * 6 + t * 2.5 + layer) * (8 + mid * 12) * ampScale;
+        if (i === 0) bufCtx.moveTo(x, y);
+        else bufCtx.lineTo(x, y);
       }
-      milkBufCtx.strokeStyle = `hsla(${(milkHue + layer * 95) % 360}, 95%, 64%, 0.82)`;
-      milkBufCtx.lineWidth = 2.0 + bass * 2.0;
-      milkBufCtx.stroke();
+      const hue = recordingTint ? (350 + layer * 14) % 360 : (milkHue + layer * 95) % 360;
+      bufCtx.strokeStyle = `hsla(${hue}, 95%, 58%, 0.74)`;
+      bufCtx.lineWidth = 1.6 + kick * 1.3;
+      bufCtx.stroke();
     }
   }
 
-  // Subtle floating treble sparks
-  if (treble > 0.25) {
-    const sparkCount = Math.min(6, Math.floor(treble * 10));
-    milkBufCtx.fillStyle = `hsla(${(milkHue + 60) % 360}, 100%, 82%, 0.75)`;
-    for (let s = 0; s < sparkCount; s++) {
-      const a = Math.random() * Math.PI * 2;
-      const dist = 24 + Math.random() * Math.min(bw, bh) * 0.42;
-      milkBufCtx.beginPath();
-      milkBufCtx.arc(cx + Math.cos(a) * dist, cy + Math.sin(a) * dist, 1.1 + treble * 1.5, 0, Math.PI * 2);
-      milkBufCtx.fill();
-    }
-  }
+  bufCtx.restore();
 
-  milkBufCtx.restore();
+  // Outward-spreading multicolor sparks (auto-scaled to canvas size)
+  drawMilkSparks(
+    bufCtx, bw, bh, cx, cy, Math.max(48, unit), '160, 220, 255',
+    { sparkCount: isMini ? 10 : 22, sparkSpeed: 0.45 + 0.65 * volMood, rainbowSparks: !recordingTint },
+    bass + kick * 0.9, treble, t
+  );
 
-  // 4. Blit feedback buffer cleanly onto visible visualizer canvas
+  // 4. Blit feedback buffer cleanly onto visible canvas
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
   ctx.clearRect(0, 0, w, h);
-  ctx.drawImage(milkBuf, 0, 0, w, h);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(buf, 0, 0, w, h);
   ctx.restore();
-};
 
-// ==========================================
-// 8B. TOP BAR ULTRA-WIDE 36px 2D MILKDROP
-// ==========================================
-let tbMilkBuf = null;
-let tbMilkBufCtx = null;
-let tbMilkPrev = null;
-let tbMilkPrevCtx = null;
-let tbMilkFrame = 0;
-let tbMilkHue = 200;
-
-function ensureTopBarMilkBuffers() {
-  const bw = 180;
-  const bh = 28;
-  if (!tbMilkBuf) {
-    tbMilkBuf = document.createElement('canvas');
-    tbMilkBuf.width = bw;
-    tbMilkBuf.height = bh;
-    tbMilkBufCtx = tbMilkBuf.getContext('2d');
-    tbMilkPrev = document.createElement('canvas');
-    tbMilkPrev.width = bw;
-    tbMilkPrev.height = bh;
-    tbMilkPrevCtx = tbMilkPrev.getContext('2d');
+  // 5. Render pulsing circular station cover / custom photo on Single Player only
+  if (showCover) {
+    drawMilkStationCover(ctx, w, h, bass, t, milkHue, null, kick, cxFrac, cyFrac);
   }
-  return { bw, bh };
 }
+
+window.renderMilkdropFrame = function (ctx, canvas, freqData, timeData, mode) {
+  renderMilkdropSurface(ctx, canvas.width, canvas.height, milkSurfaces.main, freqData, timeData, mode, {
+    showCover: true,
+    cyBase: 0.37,
+    maxBufW: 340,
+    minBufH: 120
+  });
+};
 
 window.renderTopBarMilkdropFrame = function (freqData, timeData, mode) {
   const canvas = document.getElementById('topbarMilkdrop');
   if (!canvas || canvas.clientWidth === 0 || canvas.clientHeight === 0) return;
-
   const targetW = Math.max(120, Math.round(canvas.clientWidth));
   const targetH = Math.max(18, Math.round(canvas.clientHeight));
   if (canvas.width !== targetW || canvas.height !== targetH) {
     canvas.width = targetW;
     canvas.height = targetH;
   }
-
-  const ctx = canvas.getContext('2d');
-  const { bw, bh } = ensureTopBarMilkBuffers();
-  tbMilkFrame++;
-  const t = tbMilkFrame * 0.03;
-
-  // Bass / mid / treble energy
-  let bass = 0, mid = 0, treble = 0;
-  for (let i = 0; i < 6; i++) bass += freqData[i] || 0;
-  for (let i = 6; i < 28; i++) mid += freqData[i] || 0;
-  for (let i = 28; i < Math.min(64, freqData.length); i++) treble += freqData[i] || 0;
-  bass /= (6 * 255);
-  mid /= (22 * 255);
-  treble /= (36 * 255);
-
-  const corsSilent = (bass + mid + treble) < 0.01;
-  if (corsSilent) {
-    bass = 0.34 + Math.sin(t * 2.0) * 0.22 + Math.sin(t * 4.1) * 0.09;
-    mid = 0.28 + Math.cos(t * 1.6) * 0.17;
-    treble = 0.24 + Math.sin(t * 3.3) * 0.14;
-  }
-
-  let preset = mode === 'classic' ? 'ribbon' : mode;
-  if (preset === 'auto') {
-    const pool = [...MILK_PRESETS, ...customMilkPresets.map((p) => p.id)];
-    const elapsedSec = Math.floor((Date.now() - milkAutoStart) / 1000);
-    preset = pool[Math.floor(elapsedSec / 18) % pool.length];
-  }
-
-  const customTb = customMilkMap.get(preset);
-  if (customTb && customTb.parsed) {
-    tbMilkHue = (tbMilkHue + 0.5 + bass * 2.0) % 360;
-    renderParsedMilkPreset(
-      tbMilkBufCtx, tbMilkPrevCtx, tbMilkBuf, tbMilkPrev,
-      bw, bh, freqData, timeData, customTb.parsed,
-      bass, mid, treble, t, corsSilent, tbMilkHue * 0.017, customTb.imageEl
-    );
-    ctx.save();
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.clearRect(0, 0, targetW, targetH);
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(tbMilkBuf, 0, 0, targetW, targetH);
-    ctx.restore();
-    return;
-  }
-
-  tbMilkHue = (tbMilkHue + 0.5 + bass * 2.2 + treble * 1.0) % 360;
-  const cx = bw * 0.5;
-  const cy = bh * 0.5;
-
-  // 1. Snapshot previous frame
-  tbMilkPrevCtx.globalCompositeOperation = 'source-over';
-  tbMilkPrevCtx.clearRect(0, 0, bw, bh);
-  tbMilkPrevCtx.drawImage(tbMilkBuf, 0, 0);
-
-  // 2. Ultra-wide horizontal feedback warp (outward stretch + gentle vertical breath)
-  const zoomX = 1.018 + bass * 0.032;
-  const zoomY = 1.03 + bass * 0.055;
-  const driftX = preset === 'vortex' ? Math.sin(t * 1.1) * 1.8 : 0;
-
-  tbMilkBufCtx.save();
-  tbMilkBufCtx.globalCompositeOperation = 'source-over';
-  tbMilkBufCtx.clearRect(0, 0, bw, bh);
-  tbMilkBufCtx.translate(cx + driftX, cy);
-  tbMilkBufCtx.scale(zoomX, zoomY);
-  tbMilkBufCtx.globalAlpha = 0.84;
-  tbMilkBufCtx.drawImage(tbMilkPrev, -cx, -cy);
-  tbMilkBufCtx.restore();
-
-  const sampleWave = (idx, total) => {
-    if (!corsSilent && timeData && timeData.length > 0) {
-      const ti = Math.floor((idx / total) * timeData.length);
-      return (timeData[ti] - 128) / 128;
-    }
-    const p = (idx / total) * Math.PI * 6;
-    return Math.sin(p + t * 3.1) * (0.35 + bass * 0.42) + Math.cos(p * 1.9 - t * 2.2) * (0.2 + mid * 0.34);
-  };
-
-  // 3. Additive ultra-wide neon waveforms across entire width (0 -> bw)
-  tbMilkBufCtx.save();
-  tbMilkBufCtx.globalCompositeOperation = 'lighter';
-  tbMilkBufCtx.lineCap = 'round';
-  tbMilkBufCtx.lineJoin = 'round';
-
-  const pts = 84;
-  if (preset === 'kaleido') {
-    // Mirrored symmetry radiating from center to left & right edges
-    for (let layer = 0; layer < 2; layer++) {
-      const hue = (tbMilkHue + layer * 125) % 360;
-      const amp = (bh * 0.34) * (0.65 + bass * 0.85);
-      for (const dir of [-1, 1]) {
-        tbMilkBufCtx.beginPath();
-        for (let i = 0; i <= 42; i++) {
-          const frac = i / 42;
-          const x = cx + dir * frac * (bw * 0.5);
-          const wv = sampleWave((i + layer * 11) % 42, 42);
-          const y = cy + wv * amp * (0.45 + 0.55 * Math.sin(frac * Math.PI))
-            + Math.sin(frac * 8 - t * 3 + layer * 1.5) * (2.5 + mid * 4.5);
-          if (i === 0) tbMilkBufCtx.moveTo(x, y);
-          else tbMilkBufCtx.lineTo(x, y);
-        }
-        tbMilkBufCtx.strokeStyle = `hsla(${hue}, 96%, 64%, 0.78)`;
-        tbMilkBufCtx.lineWidth = 1.6 + bass * 1.6;
-        tbMilkBufCtx.stroke();
-      }
-    }
-  } else if (preset === 'vortex') {
-    // Intertwined fast double-helix plasma streams across full width
-    for (let layer = 0; layer < 2; layer++) {
-      const hue = (tbMilkHue + layer * 145) % 360;
-      const phase = layer * Math.PI;
-      tbMilkBufCtx.beginPath();
-      for (let i = 0; i <= pts; i++) {
-        const frac = i / pts;
-        const x = frac * bw;
-        const wv = sampleWave((i + layer * 18) % pts, pts);
-        const helix = Math.sin(frac * Math.PI * 7 + t * 3.4 + phase) * (5 + bass * 7.5);
-        const y = cy + helix + wv * (7 + mid * 9);
-        if (i === 0) tbMilkBufCtx.moveTo(x, y);
-        else tbMilkBufCtx.lineTo(x, y);
-      }
-      tbMilkBufCtx.strokeStyle = `hsla(${hue}, 96%, 66%, 0.80)`;
-      tbMilkBufCtx.lineWidth = 1.6 + bass * 1.5;
-      tbMilkBufCtx.stroke();
-    }
-  } else {
-    // Wide flowing Geiss / MilkDrop plasma ribbons edge-to-edge
-    for (let layer = 0; layer < 2; layer++) {
-      const hue = (tbMilkHue + layer * 95) % 360;
-      const yOffset = layer === 0 ? -3 : 3;
-      tbMilkBufCtx.beginPath();
-      for (let i = 0; i <= pts; i++) {
-        const frac = i / pts;
-        const x = frac * bw;
-        const wv = sampleWave((i + layer * 16) % pts, pts);
-        const swell = Math.sin(frac * Math.PI * 5 + t * (2.2 + layer * 0.7)) * (4 + mid * 5.5);
-        const y = cy + yOffset + swell + wv * (8 + bass * 11);
-        if (i === 0) tbMilkBufCtx.moveTo(x, y);
-        else tbMilkBufCtx.lineTo(x, y);
-      }
-      tbMilkBufCtx.strokeStyle = `hsla(${hue}, 96%, 64%, 0.80)`;
-      tbMilkBufCtx.lineWidth = 1.6 + bass * 1.6;
-      tbMilkBufCtx.stroke();
-    }
-  }
-
-  // Treble sparks scattered across the wide box
-  if (treble > 0.22) {
-    const count = Math.min(5, Math.floor(treble * 8));
-    tbMilkBufCtx.fillStyle = `hsla(${(tbMilkHue + 65) % 360}, 100%, 84%, 0.72)`;
-    for (let s = 0; s < count; s++) {
-      const sx = Math.random() * bw;
-      const sy = 4 + Math.random() * (bh - 8);
-      tbMilkBufCtx.beginPath();
-      tbMilkBufCtx.arc(sx, sy, 0.9 + treble * 1.2, 0, Math.PI * 2);
-      tbMilkBufCtx.fill();
-    }
-  }
-
-  tbMilkBufCtx.restore();
-
-  // 4. Blit wide feedback buffer smoothly onto visible Top Bar canvas
-  ctx.save();
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.clearRect(0, 0, targetW, targetH);
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(tbMilkBuf, 0, 0, targetW, targetH);
-  ctx.restore();
+  renderMilkdropSurface(canvas.getContext('2d'), targetW, targetH, milkSurfaces.topbar, freqData, timeData, mode, {
+    showCover: false,
+    cyBase: 0.5,
+    maxBufW: 180,
+    minBufH: 28
+  });
 };
-
-// ==========================================
-// 8C. DYNAMIC ISLAND FULL-SIZE 2D MILKDROP
-// ==========================================
-let islMilkBuf = null;
-let islMilkBufCtx = null;
-let islMilkPrev = null;
-let islMilkPrevCtx = null;
-let islMilkFrame = 0;
-let islMilkHue = 205;
-
-function ensureIslandMilkBuffers(bw, bh) {
-  if (!islMilkBuf) {
-    islMilkBuf = document.createElement('canvas');
-    islMilkBufCtx = islMilkBuf.getContext('2d');
-    islMilkPrev = document.createElement('canvas');
-    islMilkPrevCtx = islMilkPrev.getContext('2d');
-  }
-  if (islMilkBuf.width !== bw || islMilkBuf.height !== bh) {
-    islMilkBuf.width = bw;
-    islMilkBuf.height = bh;
-    islMilkPrev.width = bw;
-    islMilkPrev.height = bh;
-    islMilkBufCtx.clearRect(0, 0, bw, bh);
-  }
-  return { bw, bh };
-}
 
 window.renderIslandMilkdropFrame = function (freqData, timeData, mode, recording = false) {
   const canvas = document.getElementById('islandMilkdrop');
   if (!canvas || canvas.clientWidth === 0 || canvas.clientHeight === 0) return;
-
-  const isLip = canvas.clientHeight <= 20;
   const targetW = Math.max(120, Math.round(canvas.clientWidth));
   const targetH = Math.max(9, Math.round(canvas.clientHeight));
   if (canvas.width !== targetW || canvas.height !== targetH) {
     canvas.width = targetW;
     canvas.height = targetH;
   }
-
-  const bw = isLip ? 160 : 220;
-  const bh = isLip ? 24 : Math.max(36, Math.round((bw / targetW) * targetH));
-  ensureIslandMilkBuffers(bw, bh);
-
-  const ctx = canvas.getContext('2d');
-  islMilkFrame++;
-  const t = islMilkFrame * 0.032;
-
-  let bass = 0, mid = 0, treble = 0;
-  for (let i = 0; i < 6; i++) bass += freqData[i] || 0;
-  for (let i = 6; i < 28; i++) mid += freqData[i] || 0;
-  for (let i = 28; i < Math.min(64, freqData.length); i++) treble += freqData[i] || 0;
-  bass /= (6 * 255);
-  mid /= (22 * 255);
-  treble /= (36 * 255);
-
-  const corsSilent = (bass + mid + treble) < 0.01;
-  if (corsSilent) {
-    bass = 0.36 + Math.sin(t * 2.2) * 0.24 + Math.sin(t * 4.5) * 0.10;
-    mid = 0.30 + Math.cos(t * 1.8) * 0.18;
-    treble = 0.25 + Math.sin(t * 3.4) * 0.15;
-  }
-
-  let preset = mode === 'classic' ? 'ribbon' : mode;
-  if (preset === 'auto') {
-    const pool = [...MILK_PRESETS, ...customMilkPresets.map((p) => p.id)];
-    const elapsedSec = Math.floor((Date.now() - milkAutoStart) / 1000);
-    preset = pool[Math.floor(elapsedSec / 18) % pool.length];
-  }
-
-  const customIsl = customMilkMap.get(preset);
-  if (customIsl && customIsl.parsed && !recording) {
-    islMilkHue = (islMilkHue + 0.6 + bass * 2.2) % 360;
-    renderParsedMilkPreset(
-      islMilkBufCtx, islMilkPrevCtx, islMilkBuf, islMilkPrev,
-      bw, bh, freqData, timeData, customIsl.parsed,
-      bass, mid, treble, t, corsSilent, islMilkHue * 0.017, customIsl.imageEl
-    );
-    ctx.save();
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.clearRect(0, 0, targetW, targetH);
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(islMilkBuf, 0, 0, targetW, targetH);
-    ctx.restore();
-    return;
-  }
-
-  islMilkHue = recording
-    ? (350 + Math.sin(t * 2) * 14 + 360) % 360
-    : (islMilkHue + 0.65 + bass * 2.6 + treble * 1.1) % 360;
-
-  const cx = bw * 0.5;
-  const cy = bh * 0.5;
-
-  // 1. Snapshot previous frame
-  islMilkPrevCtx.globalCompositeOperation = 'source-over';
-  islMilkPrevCtx.clearRect(0, 0, bw, bh);
-  islMilkPrevCtx.drawImage(islMilkBuf, 0, 0);
-
-  // 2. MilkDrop feedback warp tuned for compact Island silhouette
-  const zoomX = isLip ? (1.032 + bass * 0.055) : (1.024 + bass * 0.042);
-  const zoomY = isLip ? (1.04 + bass * 0.06) : (1.024 + bass * 0.042);
-  const rot = isLip ? 0 : (preset === 'vortex' ? 0.014 + mid * 0.018 : Math.sin(t * 0.4) * 0.008);
-
-  islMilkBufCtx.save();
-  islMilkBufCtx.globalCompositeOperation = 'source-over';
-  islMilkBufCtx.clearRect(0, 0, bw, bh);
-  islMilkBufCtx.translate(cx, cy);
-  islMilkBufCtx.rotate(rot);
-  islMilkBufCtx.scale(zoomX, zoomY);
-  islMilkBufCtx.globalAlpha = 0.85;
-  islMilkBufCtx.drawImage(islMilkPrev, -cx, -cy);
-  islMilkBufCtx.restore();
-
-  const sampleWave = (idx, total) => {
-    if (!corsSilent && timeData && timeData.length > 0) {
-      const ti = Math.floor((idx / total) * timeData.length);
-      return (timeData[ti] - 128) / 128;
-    }
-    const p = (idx / total) * Math.PI * 5;
-    return Math.sin(p + t * 3.4) * (0.4 + bass * 0.45) + Math.cos(p * 2.1 - t * 2.5) * (0.22 + mid * 0.35);
-  };
-
-  // 3. Draw bold additive neon plasma across the full island area
-  islMilkBufCtx.save();
-  islMilkBufCtx.globalCompositeOperation = 'lighter';
-  islMilkBufCtx.lineCap = 'round';
-  islMilkBufCtx.lineJoin = 'round';
-
-  const pts = 48;
-  if (isLip) {
-    // Pure fluid MilkDrop plasma waves filling the entire notch lip (no bars)
-    for (let layer = 0; layer < 3; layer++) {
-      const hue = recording ? (350 + layer * 14) % 360 : (islMilkHue + layer * 95) % 360;
-      islMilkBufCtx.beginPath();
-      for (let i = 0; i <= pts; i++) {
-        const frac = i / pts;
-        const x = frac * bw;
-        const wv = sampleWave((i + layer * 11) % pts, pts);
-        const y = cy + wv * (bh * 0.48) + Math.sin(frac * Math.PI * (3.5 + layer) + t * (2.8 + layer * 0.9)) * (bh * 0.26);
-        if (i === 0) islMilkBufCtx.moveTo(x, y);
-        else islMilkBufCtx.lineTo(x, y);
-      }
-      islMilkBufCtx.strokeStyle = `hsla(${hue}, 100%, 66%, 0.88)`;
-      islMilkBufCtx.lineWidth = 2.4 + bass * 2.4;
-      islMilkBufCtx.stroke();
-    }
-  } else {
-    // Full-card MilkDrop for Peek Pill (40px) & Expanded Card (152px)
-    for (let layer = 0; layer < 2; layer++) {
-      const hue = recording ? (350 + layer * 18) % 360 : (islMilkHue + layer * 115) % 360;
-      islMilkBufCtx.beginPath();
-      for (let i = 0; i <= pts; i++) {
-        const frac = i / pts;
-        const x = frac * bw;
-        const wv = sampleWave((i + layer * 14) % pts, pts);
-        const amp = bh * (0.28 + bass * 0.2);
-        const wave = Math.sin(frac * Math.PI * (preset === 'vortex' ? 6 : 4) + t * (2.6 + layer * 0.8)) * (bh * 0.16);
-        const y = cy + (layer === 0 ? -bh * 0.08 : bh * 0.08) + wave + wv * amp;
-        if (i === 0) islMilkBufCtx.moveTo(x, y);
-        else islMilkBufCtx.lineTo(x, y);
-      }
-      islMilkBufCtx.strokeStyle = `hsla(${hue}, 96%, 64%, 0.78)`;
-      islMilkBufCtx.lineWidth = 1.8 + bass * 1.8;
-      islMilkBufCtx.stroke();
-    }
-
-    if (treble > 0.24) {
-      const count = Math.min(5, Math.floor(treble * 8));
-      islMilkBufCtx.fillStyle = `hsla(${(islMilkHue + 60) % 360}, 100%, 82%, 0.7)`;
-      for (let s = 0; s < count; s++) {
-        islMilkBufCtx.beginPath();
-        islMilkBufCtx.arc(Math.random() * bw, Math.random() * bh, 1.1 + treble * 1.2, 0, Math.PI * 2);
-        islMilkBufCtx.fill();
-      }
-    }
-  }
-
-  islMilkBufCtx.restore();
-
-  // 4. Blit onto visible Dynamic Island canvas
-  ctx.save();
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.clearRect(0, 0, targetW, targetH);
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(islMilkBuf, 0, 0, targetW, targetH);
-  ctx.restore();
+  renderMilkdropSurface(canvas.getContext('2d'), targetW, targetH, milkSurfaces.island, freqData, timeData, mode, {
+    showCover: false,
+    cyBase: 0.5,
+    maxBufW: targetH <= 20 ? 160 : 220,
+    minBufH: targetH <= 20 ? 24 : 36,
+    recording
+  });
 };
 
 // ==========================================
@@ -2243,7 +2757,7 @@ function syncTopBarUI(liveMeta = null) {
   }
 
   if (volSlider) {
-    volSlider.value = audio.volume;
+    volSlider.value = (typeof getMasterVolume === 'function') ? getMasterVolume() : audio.volume;
   }
 }
 
@@ -2263,6 +2777,7 @@ setInterval(updateTopBarClock, 15000);
 (function initExtraFeatures() {
   setAppTheme(appSettings.theme || 'dark', true);
   setVisualizerMode(appSettings.visualizerMode || 'classic', true);
+  applyCustomPlayerPictureUI();
   loadCustomMilkPresets(false);
   syncAlarmUI();
   renderListeningStats();
@@ -2272,4 +2787,58 @@ setInterval(updateTopBarClock, 15000);
   const ambLabel = document.getElementById('ambientVolLabel');
   if (ambSlider) ambSlider.value = ambientVolume;
   if (ambLabel) ambLabel.innerText = `${Math.round(ambientVolume * 100)}%`;
+
+  // Populate OS-accurate engine info on About page
+  const isMacOS = /Mac/i.test(navigator.platform || navigator.userAgent);
+  const engWebview = document.getElementById('aboutEngineWebview');
+  const engSystem = document.getElementById('aboutEngineSystem');
+  if (engWebview) engWebview.innerText = isMacOS ? 'WKWebView (WebKit)' : 'WebView2 (Chromium)';
+  if (engSystem) engSystem.innerText = isMacOS ? 'Cocoa Vibrancy · Now Playing' : 'Win32 AppBar · SMTC';
+
+  // Double-click anywhere on Top Bar (outside interactive controls) to return to Normal mode
+  // Right-click visualizer box (or Top Bar surface) to pick built-in / custom .milk visualizers
+  const topBarEl = document.getElementById('topBarUI');
+  if (topBarEl) {
+    topBarEl.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button, input, select, a, .topbar-viz-box')) return;
+      if (typeof setPlayerMode === 'function') {
+        setPlayerMode('normal');
+      } else {
+        exitTopBarToFull(e);
+      }
+    });
+    topBarEl.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('button, input, select, a')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openFloatingVizMenu(e.clientX, 'topbar');
+    });
+  }
+
+  // Right-click Dynamic Island to pick built-in / custom .milk visualizers
+  const islandEl = document.getElementById('dynamicIsland');
+  if (islandEl) {
+    islandEl.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('button, input, select, a')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openFloatingVizMenu(e.clientX, 'island');
+    });
+  }
+
+  // Right-click visualizer stage in Expanded Player to choose built-in / custom .milk presets
+  const mainPlayerEl = document.getElementById('mainPlayer');
+  if (mainPlayerEl) {
+    mainPlayerEl.addEventListener('contextmenu', (e) => {
+      if (!mainPlayerEl.classList.contains('expanded')) return;
+      if (e.target.closest('button, input, .viz-dropdown-menu')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openVizContextMenu(e.clientX, e.clientY);
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeVizContextMenu();
+  });
 })();

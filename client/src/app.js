@@ -19,6 +19,12 @@ let source = null;
 let compressor = null;
 let analyser = null;
 let fadeGain = null;
+let masterGain = null;
+const _savedVol = localStorage.getItem('radioVolume');
+let currentVolume = _savedVol !== null ? Math.max(0, Math.min(1, parseFloat(_savedVol))) : 1;
+function getMasterVolume() {
+  return Number.isFinite(currentVolume) ? currentVolume : 1;
+}
 let dataArray = null;
 let timeDataArray = null;
 let peakData = []; // To store falling caps
@@ -34,6 +40,10 @@ function initAudioGraph() {
     compressor = audioCtx.createDynamicsCompressor();
     fadeGain = audioCtx.createGain();
     fadeGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+    masterGain = audioCtx.createGain();
+    masterGain.gain.setValueAtTime(getMasterVolume(), audioCtx.currentTime);
+    // Keep media element at unity gain so analyser is 100% pre-fader (volume-independent)
+    audio.volume = 1.0;
     
     // Default Compressor Settings for Normalization
     compressor.threshold.setValueAtTime(-24, audioCtx.currentTime);
@@ -81,25 +91,28 @@ function fadeAudioOut(durationSec = 0.18) {
 }
 
 function updateNormalizerState() {
-  if (!audioCtx || !source || !compressor || !fadeGain) return;
+  if (!audioCtx || !source || !compressor || !fadeGain || !masterGain) return;
   
   try {
     source.disconnect();
     analyser.disconnect();
     compressor.disconnect();
     fadeGain.disconnect();
+    masterGain.disconnect();
     
     if (appSettings.normalizer) {
-      // Route: Source -> Analyser -> Compressor -> FadeGain -> Destination
+      // Route: Source -> Analyser (pre-fader) -> Compressor -> FadeGain -> MasterGain -> Destination
       source.connect(analyser);
       analyser.connect(compressor);
       compressor.connect(fadeGain);
-      fadeGain.connect(audioCtx.destination);
+      fadeGain.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
     } else {
-      // Route: Source -> Analyser -> FadeGain -> Destination
+      // Route: Source -> Analyser (pre-fader) -> FadeGain -> MasterGain -> Destination
       source.connect(analyser);
       analyser.connect(fadeGain);
-      fadeGain.connect(audioCtx.destination);
+      fadeGain.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
     }
   } catch(err) {
     console.warn("Failed to update normalizer state:", err);
@@ -188,13 +201,54 @@ function startVisualizer() {
   const canvas = document.getElementById("visualizer");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  let smoothedLipEnergy = 0;
+  const idleFreqData = new Uint8Array(128);
+  const idleTimeData = new Uint8Array(128).fill(128);
+  let idleTick = 0;
 
   function draw() {
     animationId = requestAnimationFrame(draw);
 
     const activePlaying = isPlaying || (!audio.paused && !audio.ended && audio.readyState > 1);
-    if (!activePlaying || !dataArray) {
+    const activeVizMode = (typeof getVisualizerMode === 'function') ? getVisualizerMode() : 'classic';
+    const playerEl = document.getElementById('mainPlayer');
+    const isExpanded = !!(playerEl && playerEl.classList.contains('expanded'));
+
+    // When paused/standby, still render calm idle MilkDrop (~20fps) across Top Bar, Dynamic Island, and Expanded Player
+    if (!activePlaying || !analyser || !dataArray) {
+      idleTick++;
+      if (idleTick % 3 !== 1) return;
+
+      if (document.body.classList.contains('island-mode') && typeof window.renderIslandMilkdropFrame === 'function') {
+        try {
+          window.renderIslandMilkdropFrame(idleFreqData, idleTimeData, activeVizMode, isRecording);
+        } catch (e) {
+          console.warn("Island MilkDrop idle error:", e);
+        }
+        return;
+      }
+
+      if (document.body.classList.contains('topbar-mode') && typeof window.renderTopBarMilkdropFrame === 'function') {
+        try {
+          window.renderTopBarMilkdropFrame(idleFreqData, idleTimeData, activeVizMode);
+        } catch (e) {
+          console.warn("TopBar MilkDrop idle error:", e);
+        }
+        return;
+      }
+
+      if (isExpanded && activeVizMode !== 'classic' && typeof window.renderMilkdropFrame === 'function') {
+        if (canvas.clientWidth > 0 && canvas.clientHeight > 0) {
+          if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+          }
+          try {
+            window.renderMilkdropFrame(ctx, canvas, idleFreqData, idleTimeData, activeVizMode);
+          } catch (e) {
+            console.warn("MilkDrop idle frame error:", e);
+          }
+        }
+      }
       return;
     }
 
@@ -204,7 +258,6 @@ function startVisualizer() {
     if (document.body.classList.contains('island-mode') && typeof window.renderIslandMilkdropFrame === 'function') {
       try {
         if (timeDataArray) analyser.getByteTimeDomainData(timeDataArray);
-        const activeVizMode = (typeof getVisualizerMode === 'function') ? getVisualizerMode() : 'ribbon';
         window.renderIslandMilkdropFrame(dataArray, timeDataArray, activeVizMode, isRecording);
       } catch (e) {
         console.warn("Island MilkDrop error:", e);
@@ -216,7 +269,6 @@ function startVisualizer() {
     if (document.body.classList.contains('topbar-mode') && typeof window.renderTopBarMilkdropFrame === 'function') {
       try {
         if (timeDataArray) analyser.getByteTimeDomainData(timeDataArray);
-        const activeVizMode = (typeof getVisualizerMode === 'function') ? getVisualizerMode() : 'ribbon';
         window.renderTopBarMilkdropFrame(dataArray, timeDataArray, activeVizMode);
       } catch (e) {
         console.warn("TopBar MilkDrop error:", e);
@@ -246,10 +298,13 @@ function startVisualizer() {
       }
       const imgScale = 1.0 - (pulseValue * 0.12);
       nowImgEl.style.setProperty('transform', `scale(${imgScale})`, 'important');
+      const customImgEl = document.getElementById('nowImgCustom');
+      if (customImgEl) {
+        customImgEl.style.setProperty('transform', `scale(${imgScale})`, 'important');
+      }
     }
 
     // Delegate to Pure 2D MilkDrop Engine when selected (No GPU required)
-    const activeVizMode = (typeof getVisualizerMode === 'function') ? getVisualizerMode() : 'classic';
     if (activeVizMode !== 'classic' && typeof window.renderMilkdropFrame === 'function') {
       try {
         if (timeDataArray) analyser.getByteTimeDomainData(timeDataArray);
@@ -269,7 +324,9 @@ function startVisualizer() {
 
     // --- LAYER 1: GLOWING PORTAL (OVERLAPPING IMAGE) ---
     ctx.save();
-    const imgEl = nowImg;
+    const imgEl = document.body.classList.contains('has-custom-cover')
+      ? (document.getElementById('nowImgCustom') || nowImg)
+      : nowImg;
     let centerX = canvas.width / 2;
     let centerY = (canvas.height / 2) - 100;
     
@@ -617,11 +674,13 @@ document.addEventListener('click', () => {
   const sleepOptions = document.getElementById("sleepOptions");
   const cityOptions = document.getElementById("cityOptions");
   const audioOptions = document.getElementById("audioOutputOptions");
-  const vizDropdown = document.getElementById("vizDropdown");
+  const vizMenu = document.getElementById("vizDropdownMenu");
+  const appMenu = document.getElementById("appMenuPopover");
   if (sleepOptions) sleepOptions.classList.remove("show");
   if (cityOptions) cityOptions.classList.remove("show");
   if (audioOptions) audioOptions.classList.remove("show");
-  if (vizDropdown) vizDropdown.classList.remove("open");
+  if (vizMenu) vizMenu.classList.remove("open");
+  if (appMenu) appMenu.classList.remove("open");
 });
 
 
@@ -699,8 +758,8 @@ async function updateAccentColor(imgUrl) {
   }
 }
 // Restore volume from local storage
-audio.volume = parseFloat(localStorage.getItem('radioVolume') || '1')
-document.getElementById('volSlider').value = audio.volume
+audio.volume = getMasterVolume();
+document.getElementById('volSlider').value = getMasterVolume();
 
 // Settings Management
 let appSettings = JSON.parse(localStorage.getItem('radioSettings') || '{"tray":true,"startup":false,"onTop":true,"normalizer":false,"sleep":0,"island":false,"islandPinned":false,"hotkeys":true}')
@@ -797,6 +856,7 @@ function applySettingsState() {
   if(document.getElementById("settingTray")) document.getElementById("settingTray").checked = settings.tray;
   if(document.getElementById("settingAOT")) document.getElementById("settingAOT").checked = settings.onTop;
   if(document.getElementById("settingNormalizer")) document.getElementById("settingNormalizer").checked = settings.normalizer;
+  if(document.getElementById("settingAutoPlay")) document.getElementById("settingAutoPlay").checked = settings.autoPlay !== false;
   if(document.getElementById("settingIsland")) document.getElementById("settingIsland").checked = !!settings.island;
   if(document.getElementById("settingTopbar")) document.getElementById("settingTopbar").checked = !!settings.topbar;
   if(document.getElementById("settingHotkeys")) document.getElementById("settingHotkeys").checked = settings.hotkeys !== false;
@@ -865,6 +925,7 @@ function updateSettings() {
     tray: document.getElementById("settingTray").checked,
     onTop: document.getElementById("settingAOT").checked,
     normalizer: document.getElementById("settingNormalizer").checked,
+    autoPlay: document.getElementById("settingAutoPlay") ? document.getElementById("settingAutoPlay").checked : true,
     topbar: !!appSettings.topbar,
     island: !!appSettings.island,
     islandPinned: appSettings.islandPinned || false,
@@ -1043,9 +1104,17 @@ function restoreLastPlayed() {
     try {
       const radio = JSON.parse(saved);
       playingRadio = radio;
-      isPlaying = false; // Start in paused state
+      isPlaying = false;
       updatePlayerUI();
-      // Note: We don't set audio.src yet to avoid unnecessary loading
+
+      // Auto-play last selected radio on launch when enabled (default ON)
+      if (appSettings.autoPlay !== false && (radio.url || radio.url_resolved)) {
+        setTimeout(() => {
+          if (playingRadio && playingRadio.id === radio.id && !isPlaying && audio.paused) {
+            playRadio(radio);
+          }
+        }, 450);
+      }
     } catch (e) {
       console.warn("Failed to restore last played:", e);
     }
@@ -1067,8 +1136,8 @@ function toggleExpandPlayer(e) {
     return;
   }
 
-  // Ignore clicks on buttons/inputs/dropdown EXCEPT the collapse button
-  if ((e && e.target.closest('button')) || (e && e.target.closest('input')) || (e && e.target.closest('#vizDropdown'))) {
+  // Ignore clicks on buttons/inputs/visualizer context menu EXCEPT the collapse button
+  if ((e && e.target.closest('button')) || (e && e.target.closest('input')) || (e && e.target.closest('#vizDropdownMenu'))) {
     if (!e.target.closest('#collapseBtn')) {
       return;
     }
@@ -1076,8 +1145,14 @@ function toggleExpandPlayer(e) {
   
   const cityOptions = document.getElementById("cityOptions");
   if (cityOptions) cityOptions.classList.remove("show");
-  const vizDropdown = document.getElementById("vizDropdown");
-  if (vizDropdown) vizDropdown.classList.remove("open");
+  const vizMenu = document.getElementById("vizDropdownMenu");
+  if (vizMenu && vizMenu.classList.contains("open")) {
+    vizMenu.classList.remove("open");
+    if (e && !e.target.closest('#collapseBtn')) {
+      e.stopPropagation();
+      return;
+    }
+  }
 
   const player = document.getElementById("mainPlayer");
   player.classList.toggle("expanded");
@@ -2034,14 +2109,21 @@ async function updateMediaSession(radio) {
 }
 
 function changeVolume(val) {
-  audio.volume = val;
-  localStorage.setItem('radioVolume', val);
+  const v = Math.max(0, Math.min(1, parseFloat(val)));
+  currentVolume = Number.isFinite(v) ? v : 1;
+  if (masterGain && audioCtx) {
+    masterGain.gain.setValueAtTime(currentVolume, audioCtx.currentTime);
+    audio.volume = 1.0;
+  } else {
+    audio.volume = currentVolume;
+  }
+  localStorage.setItem('radioVolume', String(currentVolume));
   const mainVol = document.getElementById('volSlider');
   const islandVol = document.getElementById('islandVolSlider');
   const topbarVol = document.getElementById('topbarVolSlider');
-  if (mainVol && mainVol.value != val) mainVol.value = val;
-  if (islandVol && islandVol.value != val) islandVol.value = val;
-  if (topbarVol && topbarVol.value != val) topbarVol.value = val;
+  if (mainVol && mainVol.value != currentVolume) mainVol.value = currentVolume;
+  if (islandVol && islandVol.value != currentVolume) islandVol.value = currentVolume;
+  if (topbarVol && topbarVol.value != currentVolume) topbarVol.value = currentVolume;
 }
 
 let errorTimeout = null;
@@ -2282,8 +2364,9 @@ function updatePlayerUI() {
     const imgSrc = playingRadio.logo || fallbackImage;
     document.getElementById("nowImg").innerHTML = `<img src="${imgSrc}" onerror="this.src='${fallbackImage}'">`;
     
-    // Update expanded player background
-    document.getElementById("expandedBg").style.backgroundImage = `url(${imgSrc})`;
+    // Update expanded player background (preserve user's custom player picture when active)
+    const customBg = localStorage.getItem('customPlayerCover');
+    document.getElementById("expandedBg").style.backgroundImage = `url(${customBg || imgSrc})`;
     
     if (document.getElementById("nowSubtitle").innerText !== "Connecting..." && 
         !document.getElementById("nowSubtitle").innerText.startsWith("Stream")) {
@@ -2455,8 +2538,9 @@ setTimeout(() => {
 
 
 
-// Restore last played immediately on load (before user clicks play)
+// Restore last played immediately on load & start idle visualizer loop so MilkDrop artwork is always visible
 restoreLastPlayed();
+startVisualizer();
 
 // Init Updater - check silently on startup
 setTimeout(() => {
@@ -2522,16 +2606,121 @@ async function setPlayerMode(mode) {
 }
 
 let isAppMenuOpen = false;
+
+function closeAppMenuPopover() {
+  const menu = document.getElementById('appMenuPopover');
+  if (menu) menu.classList.remove('open');
+}
+
+function syncAppMenuPopover() {
+  const mode = getCurrentPlayerMode();
+  ['normal', 'topbar', 'island', 'compact'].forEach((m) => {
+    const pill = document.getElementById('appMenuMode_' + m);
+    if (pill) pill.classList.toggle('active', m === mode);
+  });
+
+  const playBtn = document.getElementById('appMenuPlayBtn');
+  if (playBtn) {
+    playBtn.innerHTML = isPlaying
+      ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg><span>Pause</span>'
+      : '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg><span>Play</span>';
+  }
+
+  const updateTag = document.getElementById('appMenuUpdateTag');
+  if (updateTag) {
+    if (hasAvailableUpdate) {
+      updateTag.innerText = availableUpdateVersion ? `★ v${availableUpdateVersion}` : '★ Update';
+      updateTag.style.display = 'inline-flex';
+    } else {
+      updateTag.style.display = 'none';
+    }
+  }
+}
+
+async function appMenuAction(action) {
+  closeAppMenuPopover();
+  if (action === 'play_pause') {
+    toggle();
+  } else if (action === 'prev') {
+    prev();
+  } else if (action === 'next') {
+    next();
+  } else if (action.startsWith('mode:')) {
+    await setPlayerMode(action.slice(5));
+  } else if (action === 'settings') {
+    if (getCurrentPlayerMode() !== 'normal') {
+      await setPlayerMode('normal');
+    }
+    const overlay = document.getElementById('settingsOverlay');
+    if (overlay && !overlay.classList.contains('active')) toggleSettings();
+  } else if (action === 'about') {
+    if (getCurrentPlayerMode() !== 'normal') {
+      await setPlayerMode('normal');
+    }
+    toggleAbout(true);
+  } else if (action === 'hide') {
+    if (window.__TAURI__ && window.__TAURI__.window) {
+      await window.__TAURI__.window.getCurrentWindow().hide();
+    }
+  } else if (action === 'quit') {
+    if (window.__TAURI__ && window.__TAURI__.core) {
+      await window.__TAURI__.core.invoke('quit_app');
+    }
+  }
+}
+
 async function openAppMenu(e) {
   if (e) e.stopPropagation();
-  if (!window.__TAURI__ || !window.__TAURI__.core) return;
-  if (typeof setTopBarPickerOpen === 'function' && document.body.classList.contains('topbar-picker-open')) {
-    setTopBarPickerOpen(false);
+
+  const currentMode = getCurrentPlayerMode();
+
+  // In Normal mode (340x580), show themed Liquid Glass popover matching Dark / Light / OLED
+  if (currentMode === 'normal') {
+    const menu = document.getElementById('appMenuPopover');
+    if (!menu) return;
+    const willOpen = !menu.classList.contains('open');
+    if (willOpen) {
+      syncAppMenuPopover();
+      menu.classList.add('open');
+    } else {
+      menu.classList.remove('open');
+    }
+    return;
   }
+
+  // In Top Bar & Dynamic Island, open the EXACT SAME themed Liquid Glass menu via the pre-warmed picker window
+  if (!window.__TAURI__ || !window.__TAURI__.core) return;
+  if (currentMode === 'topbar' || currentMode === 'island') {
+    if (currentMode === 'island') {
+      window.isIslandPopupOpen = true;
+      if (islandHoverTimeout) {
+        clearTimeout(islandHoverTimeout);
+        islandHoverTimeout = null;
+      }
+      setIslandExpandedState(true);
+    }
+    try {
+      const opened = await window.__TAURI__.core.invoke('toggle_topbar_menu', {
+        open: null,
+        currentMode,
+        isPlaying: !!isPlaying,
+        hasUpdate: !!hasAvailableUpdate,
+        updateVersion: availableUpdateVersion
+      });
+      if (currentMode === 'island' && !opened) {
+        window.isIslandPopupOpen = false;
+      }
+    } catch (err) {
+      window.isIslandPopupOpen = false;
+      console.error('Failed to open themed menu:', err);
+    }
+    return;
+  }
+
   isAppMenuOpen = true;
   try {
     await window.__TAURI__.core.invoke('show_context_menu', {
-      currentMode: getCurrentPlayerMode(),
+      currentMode,
       isPlaying: !!isPlaying,
       hasUpdate: !!hasAvailableUpdate,
       updateVersion: availableUpdateVersion
@@ -2543,14 +2732,19 @@ async function openAppMenu(e) {
   }
 }
 
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeAppMenuPopover();
+});
+
 // Disable Right-Click Context Menu
 document.addEventListener('contextmenu', e => e.preventDefault());
 
-// Disable DevTools shortcuts
+// Disable DevTools and reload shortcuts (preserve Ctrl+Alt+R global hotkey)
 document.addEventListener('keydown', e => {
-  if (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J' || e.key === 'C')) e.preventDefault();
-  if (e.key === 'F12') e.preventDefault();
-  if (e.ctrlKey && e.key === 'U') e.preventDefault();
+  const k = (e.key || '').toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && (k === 'i' || k === 'j' || k === 'c')) e.preventDefault();
+  if (e.key === 'F12' || e.key === 'F5') e.preventDefault();
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'u' || k === 'r')) e.preventDefault();
 });
 
 // Handle Tray & Context Menu Events
@@ -2560,6 +2754,20 @@ if (window.__TAURI__ && window.__TAURI__.event) {
   window.__TAURI__.event.listen('tray-prev', () => prev());
   window.__TAURI__.event.listen('ctx-set-mode', (event) => {
     setPlayerMode(event.payload);
+  });
+  window.__TAURI__.event.listen('picker-menu-action', (event) => {
+    appMenuAction(event.payload);
+  });
+  window.__TAURI__.event.listen('picker-viz-action', async (event) => {
+    const p = event.payload || {};
+    if (p.action === 'select' && p.value && typeof setVisualizerMode === 'function') {
+      setVisualizerMode(p.value);
+    } else if (p.action === 'open_folder' && typeof openPresetsFolder === 'function') {
+      openPresetsFolder();
+    } else if (p.action === 'reload' && typeof loadCustomMilkPresets === 'function') {
+      await loadCustomMilkPresets(true);
+      if (typeof refreshFloatingVizMenu === 'function') refreshFloatingVizMenu();
+    }
   });
   window.__TAURI__.event.listen('ctx-open-settings', async () => {
     if (getCurrentPlayerMode() !== 'normal') {
@@ -2596,6 +2804,18 @@ if (window.__TAURI__ && window.__TAURI__.event) {
   window.__TAURI__.event.listen('picker-closed', () => {
     if (typeof isTopBarPickerOpen !== 'undefined') isTopBarPickerOpen = false;
     document.body.classList.remove('topbar-picker-open');
+
+    if (window.isIslandPopupOpen) {
+      window.isIslandPopupOpen = false;
+      if (appSettings.island && !appSettings.islandPinned) {
+        if (islandHoverTimeout) clearTimeout(islandHoverTimeout);
+        islandHoverTimeout = setTimeout(() => {
+          if (!isPointerInsideIsland && !window.isIslandPopupOpen && !isAppMenuOpen && !appSettings.islandPinned) {
+            setIslandExpandedState(false);
+          }
+        }, 420);
+      }
+    }
   });
 
   // SMTC Events
@@ -2953,6 +3173,8 @@ let islandHoverTimeout = null;
 let islandPeekTimeout = null;
 let isIslandOpen = false;
 let isIslandPeeking = false;
+let isPointerInsideIsland = false;
+window.isIslandPopupOpen = false;
 let lastPeekStationId = null;
 
 function syncDynamicIslandUI(liveMeta = null) {
@@ -3018,7 +3240,7 @@ function syncDynamicIslandUI(liveMeta = null) {
   document.body.classList.toggle("is-recording", isRecording);
 
   if (islandVol) {
-    islandVol.value = audio.volume;
+    islandVol.value = getMasterVolume();
   }
 }
 
@@ -3083,6 +3305,7 @@ function triggerIslandPeek() {
 
 function handleIslandPointerEnter() {
   if (!appSettings.island) return;
+  isPointerInsideIsland = true;
   if (islandHoverTimeout) {
     clearTimeout(islandHoverTimeout);
     islandHoverTimeout = null;
@@ -3091,10 +3314,13 @@ function handleIslandPointerEnter() {
 }
 
 function handleIslandPointerLeave() {
-  if (!appSettings.island || appSettings.islandPinned) return;
+  isPointerInsideIsland = false;
+  if (!appSettings.island || appSettings.islandPinned || window.isIslandPopupOpen || isAppMenuOpen) return;
   if (islandHoverTimeout) clearTimeout(islandHoverTimeout);
   islandHoverTimeout = setTimeout(() => {
-    setIslandExpandedState(false);
+    if (!isPointerInsideIsland && !window.isIslandPopupOpen && !isAppMenuOpen && !appSettings.islandPinned) {
+      setIslandExpandedState(false);
+    }
   }, 380);
 }
 
@@ -3103,6 +3329,7 @@ if (dynamicIslandEl) {
   dynamicIslandEl.addEventListener('mouseenter', handleIslandPointerEnter);
   dynamicIslandEl.addEventListener('pointerenter', handleIslandPointerEnter);
   dynamicIslandEl.addEventListener('mousemove', () => {
+    isPointerInsideIsland = true;
     if (appSettings.island && !isIslandOpen) {
       handleIslandPointerEnter();
     }
@@ -3130,7 +3357,7 @@ document.addEventListener('mouseleave', handleIslandPointerLeave);
 
 window.addEventListener('blur', () => {
   if (appSettings.island) {
-    if (appSettings.islandPinned || isAppMenuOpen) return;
+    if (appSettings.islandPinned || isAppMenuOpen || window.isIslandPopupOpen) return;
     if (islandHoverTimeout) clearTimeout(islandHoverTimeout);
     setIslandExpandedState(false);
   }
