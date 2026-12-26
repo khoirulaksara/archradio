@@ -724,6 +724,17 @@ function parseMilkPreset(content) {
     obA: clampNum(raw.ob_a, 0, 1, 0),
     shapes,
     waves,
+    silhouette: (raw.sSilhouette || '').toLowerCase().trim(),
+    imageFile: (raw.sImage || '').trim(),
+    imageScale: clampNum(raw.fImageScale, 0.15, 1.15, 0.64),
+    imageAlpha: clampNum(raw.fImageAlpha, 0.1, 1.0, 0.96),
+    imageBeat: parseInt(raw.bImageBeat ?? '1', 10) !== 0,
+    tintImage: parseInt(raw.bTintImage ?? '0', 10) === 1,
+    imageGlow: parseInt(raw.bImageGlow ?? '1', 10) !== 0,
+    sparkCount: Math.max(0, Math.min(60, parseInt(raw.nSparkCount || '0', 10) || 0)),
+    sparkSpeed: clampNum(raw.fSparkSpeed, 0.2, 3.0, 1.0),
+    rainbowSparks: parseInt(raw.bRainbowSparks ?? '1', 10) !== 0,
+    monochrome: parseInt(raw.bMonochrome || '0', 10) === 1,
     animHue: eqText.includes('wave_r') || eqText.includes('wave_g') || eqText.includes('wave_b'),
     animRot: eqText.includes('rot='),
     animZoom: eqText.includes('zoom=')
@@ -734,12 +745,20 @@ async function loadCustomMilkPresets(showFeedback = false) {
   if (!window.__TAURI__ || !window.__TAURI__.core) return;
   try {
     const list = await window.__TAURI__.core.invoke('list_milk_presets');
-    customMilkPresets = (Array.isArray(list) ? list : []).map((item) => ({
-      id: item.id,
-      name: item.name,
-      filename: item.filename,
-      parsed: parseMilkPreset(item.content)
-    }));
+    customMilkPresets = (Array.isArray(list) ? list : []).map((item) => {
+      let imageEl = null;
+      if (item.image_data_url) {
+        imageEl = new Image();
+        imageEl.src = item.image_data_url;
+      }
+      return {
+        id: item.id,
+        name: item.name,
+        filename: item.filename,
+        parsed: parseMilkPreset(item.content),
+        imageEl
+      };
+    });
     customMilkMap = new Map(customMilkPresets.map((p) => [p.id, p]));
 
     const descEl = document.getElementById('vizSettingsDesc');
@@ -789,6 +808,10 @@ function syncVisualizerLabelUI() {
   const curr = getVisualizerMode();
   const labelEl = document.getElementById('vizModeLabel');
   if (labelEl) labelEl.innerText = `✦ ${getVisualizerLabel(curr)}`;
+
+  const custom = customMilkMap.get(curr);
+  const hasCenterArtwork = !!(custom && (custom.imageEl || (custom.parsed && custom.parsed.silhouette === 'angel')));
+  document.body.classList.toggle('viz-custom-image', hasCenterArtwork);
 
   VIZ_MODES.forEach((m) => {
     const pill = document.getElementById('vizPill_' + m.id);
@@ -886,7 +909,394 @@ function cycleVisualizerMode(e) {
   setVisualizerMode(nextMode);
 }
 
-function renderParsedMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, freqData, timeData, p, bass, mid, treble, t, corsSilent, hueShift) {
+// Symmetric radial spark pool for Angel & particle-driven .milk presets
+let milkSparkPool = [];
+function ensureMilkSparks(count) {
+  const target = Math.max(8, Math.min(48, count));
+  while (milkSparkPool.length < target) {
+    milkSparkPool.push(spawnMilkSpark(Math.random()));
+  }
+  if (milkSparkPool.length > target) milkSparkPool.length = target;
+  return milkSparkPool;
+}
+
+function spawnMilkSpark(initialDist = 0) {
+  // Right half-plane angle (-PI/2 .. +PI/2); drawn mirrored left & right for symmetry
+  const angle = (Math.random() - 0.5) * Math.PI * 0.96;
+  return {
+    angle,
+    dist: initialDist > 0 ? (0.10 + initialDist * 0.85) : (0.08 + Math.random() * 0.12),
+    speed: 0.0045 + Math.random() * 0.009,
+    size: 0.85 + Math.random() * 1.15,
+    twinkle: Math.random() * Math.PI * 2,
+    hue: Math.floor(Math.random() * 360)
+  };
+}
+
+function renderAngelMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, timeData, p, bass, mid, treble, t, corsSilent) {
+  const cx = bw * 0.5;
+  const cy = bh * 0.48;
+  const unit = Math.min(bw, bh);
+
+  // Single monochrome palette driven directly by wave_r/g/b from the .milk file
+  const cr = Math.round(p.waveR * 255);
+  const cg = Math.round(p.waveG * 255);
+  const cb = Math.round(p.waveB * 255);
+  const rgb = `${cr}, ${cg}, ${cb}`;
+
+  // 1. Snapshot previous frame
+  prevCtx.globalCompositeOperation = 'source-over';
+  prevCtx.clearRect(0, 0, bw, bh);
+  prevCtx.drawImage(buf, 0, 0);
+
+  // 2. Crisp outward radial feedback zoom on deep black (gives sparks short glowing trails)
+  const zoom = Math.max(1.015, p.zoom) + bass * 0.032;
+  const decay = Math.min(0.86, Math.max(0.74, p.decay * 0.92));
+
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'source-over';
+  bufCtx.fillStyle = '#02040a';
+  bufCtx.fillRect(0, 0, bw, bh);
+
+  bufCtx.translate(cx, cy);
+  bufCtx.scale(zoom, zoom);
+  bufCtx.globalAlpha = decay;
+  bufCtx.drawImage(prev, -cx, -cy);
+  bufCtx.restore();
+
+  const sampleWave = (frac) => {
+    if (!corsSilent && timeData && timeData.length > 0) {
+      const ti = Math.floor(frac * (timeData.length - 1));
+      return (timeData[ti] - 128) / 128;
+    }
+    return Math.sin(frac * Math.PI * 4 + t * 3.0) * (0.25 + mid * 0.35);
+  };
+
+  // 3. Symmetric tiny spreading sparks radiating outward
+  const sparkPairs = ensureMilkSparks(p.sparkCount || 26);
+  const speedMult = p.sparkSpeed * (0.85 + bass * 1.35 + treble * 0.7);
+  const maxReachX = bw * 0.52;
+  const maxReachY = bh * 0.54;
+
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < sparkPairs.length; i++) {
+    const sp = sparkPairs[i];
+    sp.dist += sp.speed * speedMult;
+    if (sp.dist > 1.05) {
+      sparkPairs[i] = spawnMilkSpark(0);
+      continue;
+    }
+
+    const fade = Math.sin(Math.min(1, sp.dist) * Math.PI);
+    const pulse = 0.65 + 0.35 * Math.sin(t * 5.2 + sp.twinkle);
+    const alpha = Math.max(0.05, Math.min(0.95, fade * pulse * (0.75 + treble * 0.45)));
+    const dx = Math.cos(sp.angle) * sp.dist * maxReachX;
+    const dy = Math.sin(sp.angle) * sp.dist * maxReachY;
+    const rDot = Math.max(0.8, sp.size * (unit / 180) * (0.85 + treble * 0.45));
+
+    for (const dir of [-1, 1]) {
+      const sx = cx + dir * dx;
+      const sy = cy + dy;
+
+      const spHue = (sp.hue + t * 28) % 360;
+      const midCol = p.rainbowSparks
+        ? `hsla(${spHue}, 96%, 64%, ${(alpha * 0.82).toFixed(2)})`
+        : `rgba(${rgb}, ${(alpha * 0.72).toFixed(2)})`;
+      const edgeCol = p.rainbowSparks
+        ? `hsla(${spHue}, 96%, 58%, 0)`
+        : `rgba(${rgb}, 0)`;
+
+      // Outer glowing spark halo
+      const g = bufCtx.createRadialGradient(sx, sy, 0.2, sx, sy, rDot * 3.6);
+      g.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(2)})`);
+      g.addColorStop(0.35, midCol);
+      g.addColorStop(1, edgeCol);
+      bufCtx.fillStyle = g;
+      bufCtx.beginPath();
+      bufCtx.arc(sx, sy, rDot * 3.6, 0, Math.PI * 2);
+      bufCtx.fill();
+
+      // Sharp bright core pixel
+      bufCtx.fillStyle = `rgba(255, 255, 255, ${(alpha * 0.95).toFixed(2)})`;
+      bufCtx.beginPath();
+      bufCtx.arc(sx, sy, rDot * 0.72, 0, Math.PI * 2);
+      bufCtx.fill();
+    }
+  }
+  bufCtx.restore();
+
+  // 4. Crisp Filled Monochrome Angel Silhouette (no giant round blob!)
+  const s = unit * (0.36 + bass * 0.035);
+  const flap = Math.sin(t * 2.2) * 0.07 + bass * 0.14;
+  const waveJitter = sampleWave(0.25) * s * 0.035;
+
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'source-over';
+  bufCtx.shadowColor = `rgba(${rgb}, 0.95)`;
+  bufCtx.shadowBlur = Math.max(6, s * 0.22);
+
+  // 4a. Filled Feathered Left & Right Wings (mirrored symmetry)
+  for (const dir of [-1, 1]) {
+    const wingGrad = bufCtx.createLinearGradient(
+      cx + dir * s * 0.06, cy,
+      cx + dir * s * 1.25, cy - s * (0.28 + flap)
+    );
+    wingGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    wingGrad.addColorStop(0.38, `rgba(${rgb}, 0.88)`);
+    wingGrad.addColorStop(1, `rgba(${rgb}, 0.25)`);
+
+    bufCtx.beginPath();
+    // Shoulder start
+    bufCtx.moveTo(cx + dir * s * 0.07, cy - s * 0.10);
+    // Upper sweeping wing arch to outer tip
+    bufCtx.bezierCurveTo(
+      cx + dir * s * 0.48, cy - s * (0.42 + flap * 0.9),
+      cx + dir * s * 0.92, cy - s * (0.46 + flap * 1.1) + waveJitter,
+      cx + dir * s * 1.26, cy - s * (0.22 + flap * 0.85)
+    );
+    // Scalloped feather tips along lower wing edge back toward waist
+    bufCtx.quadraticCurveTo(
+      cx + dir * s * 1.04, cy - s * (0.04 + flap * 0.4),
+      cx + dir * s * 0.96, cy + s * (0.02 - flap * 0.25)
+    );
+    bufCtx.quadraticCurveTo(
+      cx + dir * s * 0.84, cy + s * (0.08 - flap * 0.2),
+      cx + dir * s * 0.72, cy + s * (0.12 - flap * 0.15)
+    );
+    bufCtx.quadraticCurveTo(
+      cx + dir * s * 0.60, cy + s * 0.18,
+      cx + dir * s * 0.48, cy + s * 0.16
+    );
+    bufCtx.quadraticCurveTo(
+      cx + dir * s * 0.34, cy + s * 0.22,
+      cx + dir * s * 0.12, cy + s * 0.14
+    );
+    bufCtx.closePath();
+    bufCtx.fillStyle = wingGrad;
+    bufCtx.fill();
+
+    // Bright upper leading edge highlight + subtle feather ribs
+    bufCtx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+    bufCtx.lineWidth = Math.max(1.0, s * 0.026);
+    bufCtx.stroke();
+
+    // Lower secondary wing/robe flare (like classic angel silhouette)
+    bufCtx.beginPath();
+    bufCtx.moveTo(cx + dir * s * 0.08, cy + s * 0.12);
+    bufCtx.quadraticCurveTo(
+      cx + dir * s * 0.32, cy + s * 0.28,
+      cx + dir * s * 0.42, cy + s * (0.50 + flap * 0.15)
+    );
+    bufCtx.quadraticCurveTo(
+      cx + dir * s * 0.22, cy + s * 0.42,
+      cx + dir * s * 0.09, cy + s * 0.32
+    );
+    bufCtx.closePath();
+    bufCtx.fillStyle = `rgba(${rgb}, 0.52)`;
+    bufCtx.fill();
+  }
+
+  // 4b. Slender Angel Torso & Flowing Robe Silhouette (vertical diamond/gown shape)
+  const bodyGrad = bufCtx.createLinearGradient(cx, cy - s * 0.20, cx, cy + s * 0.72);
+  bodyGrad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+  bodyGrad.addColorStop(0.45, `rgba(${rgb}, 0.92)`);
+  bodyGrad.addColorStop(1, `rgba(${rgb}, 0.18)`);
+
+  bufCtx.beginPath();
+  // Neck & shoulders
+  bufCtx.moveTo(cx, cy - s * 0.17);
+  bufCtx.lineTo(cx + s * 0.12, cy - s * 0.10);
+  // Narrow waist
+  bufCtx.quadraticCurveTo(cx + s * 0.08, cy + s * 0.06, cx + s * 0.06, cy + s * 0.14);
+  // Flowing tapered gown downward
+  bufCtx.quadraticCurveTo(cx + s * 0.15, cy + s * 0.42, cx + s * 0.04, cy + s * (0.72 + bass * 0.05));
+  bufCtx.lineTo(cx, cy + s * (0.76 + bass * 0.05));
+  bufCtx.lineTo(cx - s * 0.04, cy + s * (0.72 + bass * 0.05));
+  bufCtx.quadraticCurveTo(cx - s * 0.15, cy + s * 0.42, cx - s * 0.06, cy + s * 0.14);
+  bufCtx.quadraticCurveTo(cx - s * 0.08, cy + s * 0.06, cx - s * 0.12, cy - s * 0.10);
+  bufCtx.closePath();
+  bufCtx.fillStyle = bodyGrad;
+  bufCtx.fill();
+
+  // Crisp bright spine highlight inside body
+  bufCtx.beginPath();
+  bufCtx.moveTo(cx, cy - s * 0.14);
+  bufCtx.lineTo(cx, cy + s * 0.62);
+  bufCtx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  bufCtx.lineWidth = Math.max(1.2, s * 0.035);
+  bufCtx.stroke();
+
+  // 4c. Small Proportional Head Silhouette
+  const headY = cy - s * 0.25;
+  const headR = s * 0.075;
+  bufCtx.beginPath();
+  bufCtx.arc(cx, headY, headR, 0, Math.PI * 2);
+  bufCtx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  bufCtx.fill();
+
+  // 4d. Thin Elliptical Halo floating above head (flat oval, NOT round ball)
+  bufCtx.beginPath();
+  bufCtx.ellipse(cx, cy - s * 0.40, s * 0.14, s * 0.036, 0, 0, Math.PI * 2);
+  bufCtx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+  bufCtx.lineWidth = Math.max(1.1, s * 0.028);
+  bufCtx.stroke();
+
+  bufCtx.restore();
+}
+
+let milkTintCanvas = null;
+let milkTintCtx = null;
+
+function drawMilkSparks(bufCtx, bw, bh, cx, cy, unit, rgb, p, bass, treble, t) {
+  const sparkPairs = ensureMilkSparks(p.sparkCount || 26);
+  const speedMult = p.sparkSpeed * (0.85 + bass * 1.35 + treble * 0.7);
+  const maxReachX = bw * 0.52;
+  const maxReachY = bh * 0.54;
+
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < sparkPairs.length; i++) {
+    const sp = sparkPairs[i];
+    sp.dist += sp.speed * speedMult;
+    if (sp.dist > 1.05) {
+      sparkPairs[i] = spawnMilkSpark(0);
+      continue;
+    }
+
+    const fade = Math.sin(Math.min(1, sp.dist) * Math.PI);
+    const pulse = 0.65 + 0.35 * Math.sin(t * 5.2 + sp.twinkle);
+    const alpha = Math.max(0.05, Math.min(0.95, fade * pulse * (0.75 + treble * 0.45)));
+    const dx = Math.cos(sp.angle) * sp.dist * maxReachX;
+    const dy = Math.sin(sp.angle) * sp.dist * maxReachY;
+    const rDot = Math.max(0.8, sp.size * (unit / 180) * (0.85 + treble * 0.45));
+
+    for (const dir of [-1, 1]) {
+      const sx = cx + dir * dx;
+      const sy = cy + dy;
+
+      const spHue = (sp.hue + t * 28) % 360;
+      const midCol = p.rainbowSparks
+        ? `hsla(${spHue}, 96%, 64%, ${(alpha * 0.82).toFixed(2)})`
+        : `rgba(${rgb}, ${(alpha * 0.72).toFixed(2)})`;
+      const edgeCol = p.rainbowSparks
+        ? `hsla(${spHue}, 96%, 58%, 0)`
+        : `rgba(${rgb}, 0)`;
+
+      const g = bufCtx.createRadialGradient(sx, sy, 0.2, sx, sy, rDot * 3.6);
+      g.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(2)})`);
+      g.addColorStop(0.35, midCol);
+      g.addColorStop(1, edgeCol);
+      bufCtx.fillStyle = g;
+      bufCtx.beginPath();
+      bufCtx.arc(sx, sy, rDot * 3.6, 0, Math.PI * 2);
+      bufCtx.fill();
+
+      bufCtx.fillStyle = `rgba(255, 255, 255, ${(alpha * 0.95).toFixed(2)})`;
+      bufCtx.beginPath();
+      bufCtx.arc(sx, sy, rDot * 0.72, 0, Math.PI * 2);
+      bufCtx.fill();
+    }
+  }
+  bufCtx.restore();
+}
+
+function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, p, imageEl, bass, mid, treble, t) {
+  const cx = bw * p.cx;
+  const cy = bh * p.cy;
+  const unit = Math.min(bw, bh);
+
+  const cr = Math.round(p.waveR * 255);
+  const cg = Math.round(p.waveG * 255);
+  const cb = Math.round(p.waveB * 255);
+  const rgb = `${cr}, ${cg}, ${cb}`;
+
+  // 1. Snapshot previous frame
+  prevCtx.globalCompositeOperation = 'source-over';
+  prevCtx.clearRect(0, 0, bw, bh);
+  prevCtx.drawImage(buf, 0, 0);
+
+  // 2. Outward radial MilkDrop feedback zoom on deep black
+  const zoom = Math.max(1.015, p.zoom) + bass * 0.032;
+  const decay = Math.min(0.86, Math.max(0.74, p.decay * 0.92));
+
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'source-over';
+  bufCtx.fillStyle = '#02040a';
+  bufCtx.fillRect(0, 0, bw, bh);
+
+  bufCtx.translate(cx, cy);
+  bufCtx.rotate(p.rot);
+  bufCtx.scale(zoom, zoom);
+  bufCtx.globalAlpha = decay;
+  bufCtx.drawImage(prev, -cx, -cy);
+  bufCtx.restore();
+
+  // 3. Multicolor or single-color spreading sparks behind/around the image
+  if (p.sparkCount > 0) {
+    drawMilkSparks(bufCtx, bw, bh, cx, cy, unit, rgb, p, bass, treble, t);
+  }
+
+  // 4. Centered custom PNG/BMP/JPG silhouette with beat pulse + aura glow
+  const nw = imageEl.naturalWidth;
+  const nh = imageEl.naturalHeight;
+  if (nw > 0 && nh > 0) {
+    const beatScale = p.imageBeat ? (1 + bass * 0.14 + Math.sin(t * 2.2) * 0.025) : 1;
+    const maxBox = unit * p.imageScale * beatScale;
+    const aspect = nw / nh;
+    let drawW = maxBox;
+    let drawH = maxBox;
+    if (aspect >= 1) {
+      drawH = maxBox / aspect;
+    } else {
+      drawW = maxBox * aspect;
+    }
+
+    let spriteSource = imageEl;
+    if (p.tintImage) {
+      const tw = Math.max(32, Math.round(drawW));
+      const th = Math.max(32, Math.round(drawH));
+      if (!milkTintCanvas) {
+        milkTintCanvas = document.createElement('canvas');
+        milkTintCtx = milkTintCanvas.getContext('2d');
+      }
+      if (milkTintCanvas.width !== tw || milkTintCanvas.height !== th) {
+        milkTintCanvas.width = tw;
+        milkTintCanvas.height = th;
+      }
+      milkTintCtx.clearRect(0, 0, tw, th);
+      milkTintCtx.globalCompositeOperation = 'source-over';
+      milkTintCtx.drawImage(imageEl, 0, 0, tw, th);
+      milkTintCtx.globalCompositeOperation = 'source-in';
+      milkTintCtx.fillStyle = `rgb(${rgb})`;
+      milkTintCtx.fillRect(0, 0, tw, th);
+      milkTintCtx.globalCompositeOperation = 'source-over';
+      spriteSource = milkTintCanvas;
+    }
+
+    bufCtx.save();
+    // Screen blend makes opaque black backgrounds (e.g. BMP/JPG) transparent while preserving white/bright silhouettes
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.globalAlpha = p.imageAlpha;
+    if (p.imageGlow) {
+      bufCtx.shadowColor = `rgba(${rgb}, 0.95)`;
+      bufCtx.shadowBlur = Math.max(8, unit * (0.09 + bass * 0.08));
+    }
+    bufCtx.drawImage(spriteSource, cx - drawW * 0.5, cy - drawH * 0.5, drawW, drawH);
+    bufCtx.restore();
+  }
+}
+
+function renderParsedMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, freqData, timeData, p, bass, mid, treble, t, corsSilent, hueShift, imageEl = null) {
+  if (imageEl && imageEl.complete && imageEl.naturalWidth > 0) {
+    renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, p, imageEl, bass, mid, treble, t);
+    return;
+  }
+  if (p.silhouette === 'angel') {
+    renderAngelMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, timeData, p, bass, mid, treble, t, corsSilent);
+    return;
+  }
+
   const cx = bw * p.cx;
   const cy = bh * p.cy;
 
@@ -1165,7 +1575,7 @@ window.renderMilkdropFrame = function (ctx, canvas, freqData, timeData, mode) {
     renderParsedMilkPreset(
       milkBufCtx, milkPrevCtx, milkBuf, milkPrev,
       bw, bh, freqData, timeData, customPreset.parsed,
-      bass, mid, treble, t, corsSilent, milkHue * 0.017
+      bass, mid, treble, t, corsSilent, milkHue * 0.017, customPreset.imageEl
     );
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
@@ -1409,7 +1819,7 @@ window.renderTopBarMilkdropFrame = function (freqData, timeData, mode) {
     renderParsedMilkPreset(
       tbMilkBufCtx, tbMilkPrevCtx, tbMilkBuf, tbMilkPrev,
       bw, bh, freqData, timeData, customTb.parsed,
-      bass, mid, treble, t, corsSilent, tbMilkHue * 0.017
+      bass, mid, treble, t, corsSilent, tbMilkHue * 0.017, customTb.imageEl
     );
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
@@ -1619,7 +2029,7 @@ window.renderIslandMilkdropFrame = function (freqData, timeData, mode, recording
     renderParsedMilkPreset(
       islMilkBufCtx, islMilkPrevCtx, islMilkBuf, islMilkPrev,
       bw, bh, freqData, timeData, customIsl.parsed,
-      bass, mid, treble, t, corsSilent, islMilkHue * 0.017
+      bass, mid, treble, t, corsSilent, islMilkHue * 0.017, customIsl.imageEl
     );
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';

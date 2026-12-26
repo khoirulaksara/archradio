@@ -12,7 +12,7 @@ Desktop radio player for Indonesian stations on **Windows** and **macOS**, built
 - **Radio Map & Random** — Browse cities on the Indonesia map or jump to a random online station.
 - **Stream Recorder** — Save live HTTP or HLS streams to `Music/Arch Radio`.
 - **Ambient Mixer** — Optional Rain, Vinyl, or Warm noise layer with mix slider.
-- **Audio & Visuals** — Volume normalizer, output device picker, Dark / Light / OLED themes, and 2D visualizers (`Bars`, `Vortex`, `Kaleido`, `Ribbon`, `Auto`) with custom `.milk` preset loading from `Music/Arch Radio/Presets`.
+- **Audio & Visuals** — Volume normalizer, output device picker, Dark / Light / OLED themes, and 2D visualizers (`Bars`, `Vortex`, `Kaleido`, `Ribbon`, `Auto`) with custom `.milk` presets (including optional `sImage=` center artwork) loaded from `Music/Arch Radio/Presets`.
 - **Timers & Controls** — Sleep timer, daily radio alarm, scroll-wheel volume, OS media controls (SMTC / Now Playing), and global hotkeys:
   - `Ctrl+Alt+P` / `⌘+⌥+P` — Play / Pause
   - `Ctrl+Alt+←` / `⌘+⌥+←` — Previous
