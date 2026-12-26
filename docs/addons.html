@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Add-ons Studio — Arch Radio</title>
+  <link rel="icon" type="image/png" href="icon.png" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080c14;
+      --panel: #0f1522;
+      --card: #151d2e;
+      --field: #1b2538;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --teal: #14b8a6;
+      --danger: #f43f5e;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      overflow: hidden;
+    }
+
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
+
+    .app {
+      display: grid;
+      grid-template-rows: 56px 1fr 30px;
+      height: 100vh;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      background: rgba(15, 21, 34, 0.94);
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .brand img {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+    }
+    .brand h1 {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand-badge {
+      font-size: 11px;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button, a.btn {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--field);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover, a.btn:hover { background: #24324a; border-color: rgba(148, 163, 184, 0.34); }
+    button:active, a.btn:active { transform: scale(0.98); }
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: rgba(56, 189, 248, 0.5);
+      color: #fff;
+    }
+    button.primary:hover { filter: brightness(1.1); }
+    button.teal {
+      background: rgba(20, 184, 166, 0.18);
+      border-color: rgba(20, 184, 166, 0.45);
+      color: #5eead4;
+    }
+    button.teal:hover { background: rgba(20, 184, 166, 0.28); }
+    button.danger {
+      background: rgba(244, 63, 94, 0.12);
+      border-color: rgba(244, 63, 94, 0.35);
+      color: #fda4af;
+    }
+    button.sm { padding: 4px 9px; font-size: 11px; border-radius: 6px; }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 268px minmax(340px, 1fr) 410px;
+      gap: 12px;
+      padding: 12px;
+      min-height: 0;
+    }
+
+    .col {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .col-hdr {
+      padding: 11px 14px 9px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .col-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #cbd5e1;
+    }
+    .col-sub { font-size: 11px; color: var(--muted); }
+
+    .scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px 14px;
+    }
+
+    .search-box {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    input[type="text"], select {
+      width: 100%;
+      background: var(--field);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input[type="text"]:focus, select:focus { border-color: var(--accent); }
+    select option { background: #131c2c; color: #f8fafc; }
+
+    .cat-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 12px 2px 6px;
+    }
+    .cat-label:first-child { margin-top: 2px; }
+
+    .comp-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      padding: 7px 10px;
+      margin-bottom: 5px;
+      border-radius: 8px;
+      background: rgba(27, 37, 56, 0.72);
+      border: 1px solid transparent;
+      color: #cbd5e1;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .comp-item:hover { background: #223049; color: #fff; }
+    .comp-item.active {
+      background: rgba(2, 132, 199, 0.22);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #fff;
+      font-weight: 600;
+    }
+    .comp-item.selected { box-shadow: inset 3px 0 0 var(--accent); }
+    .comp-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--muted);
+    }
+    .comp-item.active .comp-pill {
+      background: rgba(56, 189, 248, 0.28);
+      color: #bae6fd;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 9px;
+    }
+    .field:last-child { margin-bottom: 0; }
+    .field label {
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .field label strong {
+      color: var(--text);
+      font-family: Consolas, monospace;
+      font-size: 11px;
+    }
+
+    .row-inline { display: flex; align-items: center; gap: 6px; }
+    input[type="color"] {
+      width: 34px;
+      height: 31px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--field);
+      cursor: pointer;
+      padding: 2px;
+      flex-shrink: 0;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 0;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12.5px;
+      color: #e2e8f0;
+    }
+    .check-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      color: #e0f2fe;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip.selected { background: rgba(2, 132, 199, 0.48); border-color: var(--accent); color: #fff; }
+    .chip-x {
+      width: 16px; height: 16px; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(15, 23, 42, 0.55); color: #cbd5e1; font-size: 11px; line-height: 1;
+    }
+    .chip-x:hover { background: var(--danger); color: #fff; }
+    .empty-hint { color: var(--muted); font-size: 12px; font-style: italic; }
+
+    .dropzone {
+      border: 1.5px dashed rgba(56, 189, 248, 0.38);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+      background: rgba(15, 23, 42, 0.5);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      margin-bottom: 9px;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
+    .dropzone-preview { display: flex; align-items: center; gap: 10px; text-align: left; }
+    .dropzone-preview img {
+      width: 44px; height: 44px; object-fit: contain; border-radius: 6px;
+      background: repeating-conic-gradient(#1e293b 0% 25%, #0f172a 0% 50%) 50% / 10px 10px;
+      border: 1px solid var(--border);
+    }
+
+    .mode-tabs {
+      display: flex; gap: 4px; background: var(--bg); padding: 3px;
+      border-radius: 8px; border: 1px solid var(--border);
+    }
+    .mode-tab {
+      padding: 4px 8px; font-size: 11px; border: none; background: transparent;
+      color: var(--muted); border-radius: 6px;
+    }
+    .mode-tab.active { background: var(--accent-dark); color: #fff; }
+
+    .stage-wrap {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #121b2e 0%, #070b13 100%);
+      border-bottom: 1px solid var(--border);
+      min-height: 296px;
+      flex-shrink: 0;
+    }
+
+    .preview-frame {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+      background: #03050c;
+      transition: width 0.2s ease, height 0.2s ease, border-radius 0.2s ease;
+    }
+    .preview-frame.mode-single { width: 340px; height: 270px; border-radius: 16px; }
+    .preview-frame.mode-topbar { width: 340px; height: 42px; border-radius: 10px; }
+    .preview-frame.mode-island { width: 240px; height: 46px; border-radius: 999px; }
+
+    #liveCanvas { width: 100%; height: 100%; display: block; }
+
+    .hud-overlay {
+      position: absolute; inset: 0; pointer-events: none;
+      display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+      padding: 14px;
+      background: linear-gradient(to top, rgba(3, 6, 14, 0.58) 0%, rgba(3, 6, 14, 0) 48%);
+      opacity: 0; transition: opacity 0.2s;
+    }
+    .preview-frame.mode-single.show-hud .hud-overlay { opacity: 1; }
+    .hud-title { font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.8); }
+    .hud-sub { font-size: 10.5px; color: rgba(255,255,255,0.75); margin-bottom: 8px; }
+    .hud-controls { display: flex; align-items: center; gap: 10px; }
+    .hud-dot {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.22);
+      display: flex; align-items: center; justify-content: center; font-size: 10px;
+    }
+    .hud-dot.play { width: 32px; height: 32px; background: rgba(255,255,255,0.92); color: #0f172a; font-size: 12px; }
+
+    .sim-bar {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: auto 1fr 1fr;
+      gap: 10px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .code-area {
+      flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 10px 12px 12px;
+    }
+    .code-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    #milkOutput {
+      flex: 1; width: 100%; resize: none; background: #070b12; color: #93c5fd;
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+      font-family: Consolas, 'Cascadia Code', monospace; font-size: 11.5px; line-height: 1.45; outline: none;
+    }
+    #milkOutput:focus { border-color: var(--accent); }
+
+    .statusbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 16px; background: var(--panel); border-top: 1px solid var(--border);
+      font-size: 11.5px; color: var(--muted);
+    }
+    .status-ok { color: #5eead4; font-weight: 600; }
+
+    @media (max-width: 980px) {
+      html, body { overflow: auto; }
+      .app { height: auto; min-height: 100vh; grid-template-rows: auto 1fr 30px; }
+      .workspace { grid-template-columns: 1fr; }
+      .col { max-height: 520px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a href="index.html" class="brand" title="Back to Arch Radio">
+        <img src="icon.png" alt="Arch Radio">
+        <h1>Arch Radio · Add-ons Studio</h1>
+        <span class="brand-badge">Live .milk Engine</span>
+      </a>
+      <div class="top-actions">
+        <a href="index.html" class="btn">← Home</a>
+        <input type="file" id="importMilkInput" accept=".milk,.txt" hidden>
+        <button id="btnImportMilk">Load .milk</button>
+        <button id="btnCopyMilk">Copy Code</button>
+        <button id="btnDownloadMilk" class="primary">Download .milk</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Column 1: Component Library -->
+      <section class="col">
+        <div class="col-hdr">
+          <span class="col-title">Components</span>
+          <span class="col-sub">Click to add / toggle</span>
+        </div>
+        <div class="search-box">
+          <input type="text" id="compSearch" placeholder="Filter effects (retro, sun, wave, embers...)">
+        </div>
+        <div class="scroll" id="componentLibrary"></div>
+      </section>
+
+      <!-- Column 2: Active Stack + Context-Aware Settings -->
+      <section class="col">
+        <div class="col-hdr">
+          <span class="col-title">Inspector</span>
+          <span class="col-sub" id="activeCountText">0 active</span>
+        </div>
+        <div class="scroll">
+          <div class="card">
+            <div class="card-title"><span>Preset &amp; Starter Templates</span></div>
+            <div class="grid-2">
+              <div class="field">
+                <label>Preset Name</label>
+                <input type="text" id="inpPresetName" value="Outrun Highway 1984">
+              </div>
+              <div class="field">
+                <label>Template</label>
+                <div class="row-inline">
+                  <select id="selTemplate"></select>
+                  <button class="sm teal" id="btnApplyTemplate">Apply</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Active Components (Click to Edit)</span>
+              <button class="sm danger" id="btnClearAll">Clear</button>
+            </div>
+            <div class="chips" id="activeChips"></div>
+          </div>
+
+          <div class="card" id="selectedInspectorCard">
+            <div class="card-title">
+              <span id="inspTitle">Component Settings</span>
+              <button class="sm" id="inspToggleBtn">Enable</button>
+            </div>
+            <div id="inspBody"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Palette, Feedback &amp; Camera</span></div>
+            <div class="grid-2">
+              <div class="field">
+                <label>Palette (sPalette)</label>
+                <select id="selPalette"></select>
+              </div>
+              <div class="field">
+                <label>Feedback (sFeedback)</label>
+                <select id="selFeedback"></select>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label>Background (sBgColor)</label>
+                <div class="row-inline">
+                  <input type="color" id="colBg" value="#060312">
+                  <input type="text" id="txtBg" value="#060312">
+                </div>
+              </div>
+              <div class="field">
+                <label>Custom Color (wave_r/g/b)</label>
+                <div class="row-inline">
+                  <input type="color" id="colWave" value="#5ce1ff">
+                  <input type="text" id="txtWave" value="#5ce1ff">
+                </div>
+              </div>
+            </div>
+            <div class="grid-2" style="margin-bottom: 6px;">
+              <label class="check-row"><input type="checkbox" id="chkCycleTint"> Rainbow Cycle (bCycleTint)</label>
+              <label class="check-row"><input type="checkbox" id="chkStationCover" checked> Radio Cover (when no image)</label>
+            </div>
+            <div class="field">
+              <label>Zoom <strong id="valZoom">1.016</strong></label>
+              <input type="range" id="rngZoom" min="0.96" max="1.08" step="0.002" value="1.016">
+            </div>
+            <div class="field">
+              <label>Rotation <strong id="valRot">0.000</strong></label>
+              <input type="range" id="rngRot" min="-0.06" max="0.06" step="0.002" value="0">
+            </div>
+            <div class="field">
+              <label>Trail Decay (fDecay) <strong id="valDecay">0.92</strong></label>
+              <input type="range" id="rngDecay" min="0.80" max="0.98" step="0.01" value="0.92">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Column 3: 1:1 Arch Radio Live Preview & .milk Code -->
+      <section class="col">
+        <div class="col-hdr">
+          <span class="col-title">Live Preview</span>
+          <div class="mode-tabs">
+            <button class="mode-tab active" data-mode="single">Player</button>
+            <button class="mode-tab" data-mode="topbar">Top Bar</button>
+            <button class="mode-tab" data-mode="island">Island</button>
+          </div>
+        </div>
+
+        <div class="stage-wrap">
+          <div class="preview-frame mode-single show-hud" id="previewFrame">
+            <canvas id="liveCanvas"></canvas>
+            <div class="hud-overlay">
+              <div class="hud-title">Prambors FM Jakarta</div>
+              <div class="hud-sub">Live · 102.2 FM</div>
+              <div class="hud-controls">
+                <span class="hud-dot">●</span>
+                <span class="hud-dot">⏮</span>
+                <span class="hud-dot play">❚❚</span>
+                <span class="hud-dot">⏭</span>
+                <span class="hud-dot">♥</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sim-bar">
+          <div class="row-inline">
+            <button class="sm" id="btnPlayPause">Pause</button>
+            <button class="sm" id="btnResetTrails" title="Clear feedback trails">Reset</button>
+            <button class="sm teal" id="btnToggleHud" title="Toggle player overlay mockup">HUD</button>
+          </div>
+          <div class="field" style="margin:0;">
+            <label>BPM <strong id="valBpm">118</strong></label>
+            <input type="range" id="rngBpm" min="60" max="180" step="1" value="118">
+          </div>
+          <div class="field" style="margin:0;">
+            <label>Beat <strong id="valEnergy">1.00</strong></label>
+            <input type="range" id="rngEnergy" min="0.15" max="1.45" step="0.05" value="1.00">
+          </div>
+        </div>
+
+        <div class="code-area">
+          <div class="code-hdr">
+            <span class="col-title">Preset .milk</span>
+            <span class="col-sub">Drop into Music/Arch Radio/Presets</span>
+          </div>
+          <textarea id="milkOutput" spellcheck="false"></textarea>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="statusText">Loading Arch Radio engine...</span>
+      <span id="engineBadge" class="status-ok"></span>
+    </footer>
+  </div>
+
+  <!-- Minimal standalone shim for Arch Radio's features.js -->
+  <script>
+    window.appSettings = { theme: 'dark', visualizerMode: 'classic', ambientVolume: 0.35 };
+    window.audio = { volume: 1.0, paused: true };
+    window.audioCtx = null;
+    window.playingRadio = null;
+    window.isPlaying = false;
+    window.isRecording = false;
+    window.favorites = [];
+    window.currentRadios = [];
+    window.fallbackImage = '';
+    window.lastIslandMeta = '';
+    window.showToast = () => {};
+    window.getMasterVolume = () => 1.0;
+    window.changeVolume = () => {};
+  </script>
+  <script src="engine/features.js"></script>
+
+  <script>
+    (() => {
+      const hasEngine = typeof parseMilkPreset === 'function' && typeof renderParsedMilkPreset === 'function';
+      const engineBadge = document.getElementById('engineBadge');
+      const statusText = document.getElementById('statusText');
+
+      if (!hasEngine) {
+        engineBadge.textContent = 'Engine missing';
+        engineBadge.style.color = '#fb7185';
+        statusText.textContent = 'Could not load engine/features.js.';
+        return;
+      }
+      engineBadge.textContent = 'Arch Radio Engine · 60 FPS';
+
+      const PALETTES = [
+        'custom', 'celestial', 'cyber', 'synthwave', 'vaporwave',
+        'crt', 'amber', 'fire', 'sakura', 'emerald', 'ocean', 'violet', 'rainbow'
+      ];
+      const FEEDBACK_MODES = ['radial', 'mist', 'swirl', 'tunnel', 'none'];
+      const IMAGE_BLENDS = ['normal', 'screen', 'lighten'];
+      const IMAGE_ANIMS = ['none', 'walk', 'float', 'orbit', 'breathe', 'sway', 'spin'];
+      const WAVE_MODES = [
+        { v: 0, label: '0 — Circle Loop' },
+        { v: 1, label: '1 — Spiral' },
+        { v: 2, label: '2 — Radial Ring' },
+        { v: 3, label: '3 — Horizontal Line' },
+        { v: 4, label: '4 — Dual Horizontal' },
+        { v: 5, label: '5 — Radial Burst' },
+        { v: 6, label: '6 — Classic Wave' },
+        { v: 7, label: '7 — Dual Classic' }
+      ];
+
+      const CATALOG = [
+        { id: 'bNebula', name: 'Nebula Clouds', kind: 'layer', group: 'Backdrop & Retro', desc: 'Soft drifting cosmic aura clouds behind the stage.' },
+        { id: 'bHorizon', name: 'Horizon Backlight', kind: 'layer', group: 'Backdrop & Retro', desc: 'Dual-tone horizon glow and center backlight.' },
+        { id: 'bStarfield', name: '3D Starfield Warp', kind: 'layer', group: 'Backdrop & Retro', desc: '3D star streaks flying outward from the center.' },
+        { id: 'bRunway', name: '3D Perspective Runway', kind: 'layer', group: 'Backdrop & Retro', desc: 'Scrolling 3D perspective grid floor.' },
+        { id: 'bRetroSun', name: 'Retro 80s Sunset Sun', kind: 'layer', group: 'Backdrop & Retro', desc: 'Sliced gradient sunset sun sitting above the horizon.' },
+        { id: 'bRetroMountains', name: 'Retro Mountains', kind: 'layer', group: 'Backdrop & Retro', desc: 'Dual-layer neon wireframe mountain silhouettes.' },
+        { id: 'bMatrix', name: 'Matrix Digital Rain', kind: 'layer', group: 'Backdrop & Retro', desc: 'Falling digital rain columns matched to your palette.' },
+        { id: 'bScanlines', name: 'CRT Scanlines', kind: 'layer', group: 'Backdrop & Retro', desc: 'Horizontal CRT scanlines and soft dark vignette.' },
+        { id: 'bRetroWave', name: 'Retro CRT Wave', kind: 'layer', group: 'Waves & Audio', desc: 'Glowing phosphor dual oscilloscope waveform.' },
+        { id: 'bRetroBars', name: 'Retro LED Bars', kind: 'layer', group: 'Waves & Audio', desc: 'Segmented Winamp-style spectrum bars with peak caps.' },
+        { id: 'bRingEq', name: 'Radial Ring EQ', kind: 'layer', group: 'Waves & Audio', desc: 'Circular equalizer bars orbiting the center.' },
+        { id: 'bImageAurora', name: 'Aurora Ribbons', kind: 'layer', group: 'Waves & Audio', desc: 'Two smooth audio-reactive aurora wave ribbons.' },
+        { id: 'bIncludeMilkWaves', name: 'Classic MilkDrop Wave', kind: 'layer', group: 'Waves & Audio', desc: 'Standard MilkDrop waveform (8 modes, scale, thick/dots).' },
+        { id: 'bHalo', name: 'Sacred Eclipse Halo', kind: 'layer', group: 'Stage Ornaments', desc: 'Counter-rotating broken eclipse rings and diamond stars.' },
+        { id: 'bImageRays', name: 'Volumetric Light Rays', kind: 'layer', group: 'Stage Ornaments', desc: 'Fanning volumetric light beams behind the center.' },
+        { id: 'bLasers', name: 'Concert Lasers', kind: 'layer', group: 'Stage Ornaments', desc: 'Sweeping diagonal club laser beams.' },
+        { id: 'bWingSilk', name: 'Wing Silk Trails', kind: 'layer', group: 'Stage Ornaments', desc: 'Dual calligraphic light trails flowing off both sides.' },
+        { id: 'bLightning', name: 'Plasma Lightning', kind: 'layer', group: 'Stage Ornaments', desc: 'Electric plasma bolts flashing on strong beats.' },
+        { id: 'bFootRipple', name: 'Floor Foot Ripples', kind: 'layer', group: 'Stage Ornaments', desc: 'Expanding perspective floor ripples beneath the subject.' },
+        { id: 'p:embers', name: 'Embers (Rising)', kind: 'particle', group: 'Particles', desc: 'Slow-rising luminous ash embers.' },
+        { id: 'p:sparks', name: 'Radial Sparks', kind: 'particle', group: 'Particles', desc: 'Outward symmetric starlight sparks.' },
+        { id: 'p:feathers', name: 'Luminous Feathers', kind: 'particle', group: 'Particles', desc: 'Gently swaying curved glowing feathers.' },
+        { id: 'p:petals', name: 'Sakura Petals', kind: 'particle', group: 'Particles', desc: 'Swirling diagonal sakura petals.' },
+        { id: 'p:snow', name: 'Winter Snow', kind: 'particle', group: 'Particles', desc: 'Multi-depth drifting snow / winter stardust.' },
+        { id: 'p:rain', name: 'Neon Rain', kind: 'particle', group: 'Particles', desc: 'Fast slanted neon rain streaks.' },
+        { id: 'p:fireflies', name: 'Orbiting Fireflies', kind: 'particle', group: 'Particles', desc: 'Orbiting fireflies with soft trails.' },
+        { id: 'p:shards', name: '3D Crystal Shards', kind: 'particle', group: 'Particles', desc: 'Rotating 3D geometric crystal shards.' },
+        { id: 'p:bubbles', name: 'Bokeh Bubbles', kind: 'particle', group: 'Particles', desc: 'Translucent rising bokeh rings.' },
+        { id: 'custom_image', name: 'Custom Image (sImage)', kind: 'image', group: 'Subject Artwork', desc: 'Place your own PNG/WebP sticker or silhouette in the center.' }
+      ];
+
+      const TEMPLATES = {
+        '80s Outrun Synthwave': {
+          name: 'Outrun Highway 1984', palette: 'synthwave', feedback: 'mist', bg: '#060312',
+          layers: ['bStarfield', 'bRetroSun', 'bRetroMountains', 'bRunway', 'bRetroWave', 'bScanlines'],
+          particles: [], pcount: 26, pspeed: 1.05
+        },
+        'Celestial Seraph': {
+          name: 'Celestial Walk', palette: 'celestial', feedback: 'mist', bg: '#03050c',
+          layers: ['bHorizon', 'bRunway', 'bHalo', 'bWingSilk'],
+          particles: ['embers'], pcount: 38, pspeed: 1.0,
+          imageAnim: 'walk', imageBlend: 'normal', imageScale: 0.52, imageGlow: false, mirrorFloor: true, beatStrength: 0.06
+        },
+        'Retro CRT Deck': {
+          name: 'Phosphor Oscilloscope', palette: 'crt', feedback: 'none', bg: '#020a05',
+          layers: ['bRetroWave', 'bRetroBars', 'bScanlines'],
+          particles: [], pcount: 20, pspeed: 1.0
+        },
+        'Sakura Moonlight': {
+          name: 'Sakura Moonlight', palette: 'sakura', feedback: 'mist', bg: '#09040c',
+          layers: ['bNebula', 'bHorizon', 'bImageAurora'],
+          particles: ['petals', 'fireflies'], pcount: 28, pspeed: 0.9
+        },
+        'Cyber Club Lasers': {
+          name: 'Neon Club Pulse', palette: 'cyber', feedback: 'radial', bg: '#03040d',
+          layers: ['bStarfield', 'bLasers', 'bRingEq', 'bLightning'],
+          particles: ['shards', 'sparks'], pcount: 30, pspeed: 1.25
+        },
+        'Matrix Rain': {
+          name: 'Digital Rain', palette: 'crt', feedback: 'none', bg: '#010703',
+          layers: ['bMatrix', 'bRetroWave', 'bScanlines'],
+          particles: [], pcount: 20, pspeed: 1.0
+        },
+        'Blank Canvas': {
+          name: 'Custom Preset', palette: 'cyber', feedback: 'radial', bg: '#04060d',
+          layers: [], particles: [], pcount: 28, pspeed: 1.0
+        }
+      };
+
+      const state = {
+        name: 'Outrun Highway 1984',
+        palette: 'synthwave',
+        feedback: 'mist',
+        bgColor: '#060312',
+        waveHex: '#5ce1ff',
+        cycleTint: false,
+        stationCover: true,
+        zoom: 1.016,
+        rot: 0.0,
+        decay: 0.92,
+        layers: new Set(),
+        particles: new Set(),
+        pcount: 30,
+        pspeed: 1.0,
+        rainbowSparks: true,
+        waveMode: 0,
+        waveAlpha: 0.80,
+        waveScale: 1.00,
+        waveThick: true,
+        waveDots: false,
+        waveAdditive: true,
+        imageEnabled: false,
+        imageName: '',
+        imageDataUrl: '',
+        imageEl: null,
+        imageScale: 0.52,
+        imageAlpha: 0.98,
+        imageBlend: 'normal',
+        imageAnim: 'walk',
+        tintImage: false,
+        imageGlow: false,
+        imageBeat: true,
+        beatStrength: 0.10,
+        mirrorFloor: false,
+        selectedComp: 'bRetroSun',
+        previewMode: 'single',
+        playing: true,
+        showHud: true,
+        bpm: 118,
+        energy: 1.0
+      };
+
+      const selTemplate = document.getElementById('selTemplate');
+      Object.keys(TEMPLATES).forEach((k) => {
+        const opt = document.createElement('option');
+        opt.value = k; opt.textContent = k;
+        selTemplate.appendChild(opt);
+      });
+
+      const selPalette = document.getElementById('selPalette');
+      PALETTES.forEach((p) => {
+        const opt = document.createElement('option');
+        opt.value = p; opt.textContent = p;
+        selPalette.appendChild(opt);
+      });
+
+      const selFeedback = document.getElementById('selFeedback');
+      FEEDBACK_MODES.forEach((f) => {
+        const opt = document.createElement('option');
+        opt.value = f; opt.textContent = f;
+        selFeedback.appendChild(opt);
+      });
+
+      function hexToRgbNorm(hex) {
+        const s = (hex || '#5ce1ff').replace('#', '');
+        const full = s.length === 3 ? s.split('').map((c) => c + c).join('') : s;
+        const n = parseInt(full, 16);
+        if (Number.isNaN(n)) return [0.36, 0.88, 1.0];
+        return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+      }
+
+      function isCompActive(id) {
+        if (id === 'custom_image') return state.imageEnabled;
+        if (id.startsWith('p:')) return state.particles.has(id.slice(2));
+        return state.layers.has(id);
+      }
+
+      function setCompActive(id, on) {
+        if (id === 'custom_image') {
+          state.imageEnabled = !!on;
+        } else if (id.startsWith('p:')) {
+          const k = id.slice(2);
+          if (on) state.particles.add(k); else state.particles.delete(k);
+        } else {
+          if (on) state.layers.add(id); else state.layers.delete(id);
+        }
+      }
+
+      function buildMilkText() {
+        const [r, g, b] = hexToRgbNorm(state.waveHex);
+        const lines = [
+          `// ${state.name || 'Custom Preset'} — Arch Radio Add-ons Studio`,
+          '[preset00]',
+          `fDecay=${state.decay.toFixed(3)}`,
+          `zoom=${state.zoom.toFixed(4)}`,
+          `rot=${state.rot.toFixed(4)}`,
+          'cx=0.500',
+          'cy=0.500',
+          `wave_r=${r.toFixed(3)}`,
+          `wave_g=${g.toFixed(3)}`,
+          `wave_b=${b.toFixed(3)}`,
+          `sPalette=${state.palette}`,
+          `sFeedback=${state.feedback}`,
+          `sBgColor=${state.bgColor}`
+        ];
+        if (state.cycleTint) lines.push('bCycleTint=1');
+
+        if (state.imageEnabled && state.imageName) {
+          lines.push(
+            `sImage=${state.imageName}`,
+            `fImageScale=${state.imageScale.toFixed(2)}`,
+            `fImageAlpha=${state.imageAlpha.toFixed(2)}`,
+            `sImageBlend=${state.imageBlend}`,
+            `sImageAnim=${state.imageAnim}`,
+            `bTintImage=${state.tintImage ? 1 : 0}`,
+            `bImageGlow=${state.imageGlow ? 1 : 0}`,
+            `bImageBeat=${state.imageBeat ? 1 : 0}`,
+            `fBeatStrength=${state.beatStrength.toFixed(2)}`,
+            `bMirrorFloor=${state.mirrorFloor ? 1 : 0}`
+          );
+        } else {
+          lines.push(`bStationCover=${state.stationCover ? 1 : 0}`);
+        }
+
+        CATALOG.filter((c) => c.kind === 'layer').forEach((c) => {
+          if (state.layers.has(c.id)) lines.push(`${c.id}=1`);
+        });
+
+        const activeP = Array.from(state.particles);
+        if (activeP.length > 0) {
+          lines.push(`sParticles=${activeP.join(',')}`);
+          lines.push(`nParticleCount=${state.pcount}`);
+          lines.push(`fParticleSpeed=${state.pspeed.toFixed(2)}`);
+          if (state.particles.has('sparks')) {
+            lines.push(`bRainbowSparks=${state.rainbowSparks ? 1 : 0}`);
+          }
+        } else {
+          lines.push('nSparkCount=0');
+        }
+
+        if (state.layers.has('bIncludeMilkWaves')) {
+          lines.push(
+            `nWaveMode=${state.waveMode}`,
+            `fWaveAlpha=${state.waveAlpha.toFixed(2)}`,
+            `fWaveScale=${state.waveScale.toFixed(2)}`,
+            `bWaveThick=${state.waveThick ? 1 : 0}`,
+            `bWaveDots=${state.waveDots ? 1 : 0}`,
+            `bAdditiveWaves=${state.waveAdditive ? 1 : 0}`
+          );
+        } else {
+          lines.push('fWaveAlpha=0.00');
+        }
+
+        return lines.join('\n') + '\n';
+      }
+
+      let activeParsedPreset = null;
+      const milkOutput = document.getElementById('milkOutput');
+
+      function rebuildPresetAndCode(skipTextarea = false) {
+        const text = skipTextarea ? milkOutput.value : buildMilkText();
+        if (!skipTextarea) milkOutput.value = text;
+        activeParsedPreset = parseMilkPreset(text);
+      }
+
+      function renderLibrary() {
+        const q = document.getElementById('compSearch').value.trim().toLowerCase();
+        const box = document.getElementById('componentLibrary');
+        box.innerHTML = '';
+        let lastGroup = null;
+        CATALOG.forEach((c) => {
+          if (q && !c.name.toLowerCase().includes(q) && !c.id.toLowerCase().includes(q) && !c.group.toLowerCase().includes(q)) return;
+          if (c.group !== lastGroup) {
+            lastGroup = c.group;
+            const lbl = document.createElement('div');
+            lbl.className = 'cat-label';
+            lbl.textContent = c.group;
+            box.appendChild(lbl);
+          }
+          const active = isCompActive(c.id);
+          const btn = document.createElement('button');
+          btn.className = `comp-item${active ? ' active' : ''}${state.selectedComp === c.id ? ' selected' : ''}`;
+          btn.innerHTML = `<span>${c.name}</span><span class="comp-pill">${active ? '✓ On' : '+'}</span>`;
+          btn.addEventListener('click', () => {
+            setCompActive(c.id, !isCompActive(c.id));
+            state.selectedComp = c.id;
+            refreshAllUI();
+            statusText.textContent = `${isCompActive(c.id) ? 'Added' : 'Removed'}: ${c.name}`;
+          });
+          box.appendChild(btn);
+        });
+      }
+
+      function renderActiveChips() {
+        const wrap = document.getElementById('activeChips');
+        wrap.innerHTML = '';
+        const actives = CATALOG.filter((c) => isCompActive(c.id));
+        document.getElementById('activeCountText').textContent = `${actives.length} active`;
+        if (actives.length === 0) {
+          wrap.innerHTML = '<span class="empty-hint">No active components. Pick effects from the left panel.</span>';
+          return;
+        }
+        actives.forEach((c) => {
+          const chip = document.createElement('span');
+          chip.className = `chip${state.selectedComp === c.id ? ' selected' : ''}`;
+          chip.innerHTML = `<span>${c.name}</span><span class="chip-x" title="Remove">×</span>`;
+          chip.addEventListener('click', (e) => {
+            if (e.target.classList.contains('chip-x')) {
+              setCompActive(c.id, false);
+              refreshAllUI();
+              return;
+            }
+            state.selectedComp = c.id;
+            refreshAllUI();
+          });
+          wrap.appendChild(chip);
+        });
+      }
+
+      function makeSlider(label, value, min, max, step, fmt, onChange) {
+        const div = document.createElement('div');
+        div.className = 'field';
+        div.innerHTML = `<label>${label} <strong>${fmt(value)}</strong></label><input type="range" min="${min}" max="${max}" step="${step}" value="${value}">`;
+        const rng = div.querySelector('input');
+        const valEl = div.querySelector('strong');
+        rng.addEventListener('input', () => {
+          const v = parseFloat(rng.value);
+          valEl.textContent = fmt(v);
+          onChange(v);
+          rebuildPresetAndCode();
+        });
+        return div;
+      }
+
+      function renderInspector() {
+        const comp = CATALOG.find((c) => c.id === state.selectedComp) || CATALOG[0];
+        const active = isCompActive(comp.id);
+        document.getElementById('inspTitle').textContent = `${comp.name} · ${comp.group}`;
+        const tBtn = document.getElementById('inspToggleBtn');
+        tBtn.textContent = active ? 'Active ✓ (Disable)' : '+ Enable';
+        tBtn.className = active ? 'sm teal' : 'sm primary';
+        tBtn.onclick = () => {
+          setCompActive(comp.id, !isCompActive(comp.id));
+          refreshAllUI();
+        };
+
+        const body = document.getElementById('inspBody');
+        body.innerHTML = `<p style="color: var(--muted); font-size: 12px; margin-bottom: 10px; line-height: 1.45;">${comp.desc}</p>`;
+
+        if (comp.id === 'custom_image') {
+          const dz = document.createElement('div');
+          dz.className = 'dropzone';
+          dz.innerHTML = state.imageDataUrl
+            ? `<div class="dropzone-preview"><img src="${state.imageDataUrl}" alt="Sprite"><div><div style="font-weight:600;color:#fff;">${state.imageName}</div><div style="font-size:11px;color:var(--muted);">Click or drop another image to replace</div></div></div>`
+            : `<div style="font-weight:600;color:#e2e8f0;">Click or Drop PNG / WebP / JPG</div><div style="font-size:11px;color:var(--muted);margin-top:2px;">Transparent PNG works best for stickers and silhouettes</div>`;
+
+          const fileInput = document.createElement('input');
+          fileInput.type = 'file';
+          fileInput.accept = 'image/png,image/webp,image/jpeg,image/bmp';
+          fileInput.hidden = true;
+          dz.addEventListener('click', () => fileInput.click());
+          dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
+          dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+          dz.addEventListener('drop', (e) => {
+            e.preventDefault(); dz.classList.remove('dragover');
+            if (e.dataTransfer.files[0]) handleImageFile(e.dataTransfer.files[0]);
+          });
+          fileInput.addEventListener('change', () => {
+            if (fileInput.files[0]) handleImageFile(fileInput.files[0]);
+          });
+          body.appendChild(dz);
+          body.appendChild(fileInput);
+
+          const actRow = document.createElement('div');
+          actRow.className = 'row-inline';
+          actRow.style.marginBottom = '10px';
+          const btnOpt = document.createElement('button');
+          btnOpt.className = 'sm teal';
+          btnOpt.textContent = 'Optimize Dark Sticker PNG';
+          btnOpt.onclick = optimizeDarkStickerImage;
+          const btnDlImg = document.createElement('button');
+          btnDlImg.className = 'sm';
+          btnDlImg.textContent = 'Download PNG';
+          btnDlImg.onclick = downloadCurrentImage;
+          const btnClrImg = document.createElement('button');
+          btnClrImg.className = 'sm danger';
+          btnClrImg.textContent = 'Remove';
+          btnClrImg.onclick = () => {
+            state.imageName = ''; state.imageDataUrl = ''; state.imageEl = null; state.imageEnabled = false;
+            refreshAllUI();
+          };
+          actRow.append(btnOpt, btnDlImg, btnClrImg);
+          body.appendChild(actRow);
+
+          const g2 = document.createElement('div');
+          g2.className = 'grid-2';
+          g2.innerHTML = `
+            <div class="field"><label>Blend Mode (sImageBlend)</label><select id="iBlend">${IMAGE_BLENDS.map((b) => `<option value="${b}" ${state.imageBlend === b ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
+            <div class="field"><label>Motion (sImageAnim)</label><select id="iAnim">${IMAGE_ANIMS.map((a) => `<option value="${a}" ${state.imageAnim === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
+          `;
+          body.appendChild(g2);
+          g2.querySelector('#iBlend').onchange = (e) => { state.imageBlend = e.target.value; rebuildPresetAndCode(); };
+          g2.querySelector('#iAnim').onchange = (e) => { state.imageAnim = e.target.value; rebuildPresetAndCode(); };
+
+          body.appendChild(makeSlider('Scale (fImageScale)', state.imageScale, 0.15, 1.10, 0.01, (v) => v.toFixed(2), (v) => { state.imageScale = v; }));
+          body.appendChild(makeSlider('Opacity (fImageAlpha)', state.imageAlpha, 0.10, 1.00, 0.02, (v) => v.toFixed(2), (v) => { state.imageAlpha = v; }));
+          body.appendChild(makeSlider('Beat Strength (fBeatStrength)', state.beatStrength, 0.00, 0.60, 0.02, (v) => v.toFixed(2), (v) => { state.beatStrength = v; }));
+
+          const chkGrid = document.createElement('div');
+          chkGrid.className = 'grid-2';
+          [
+            ['imageBeat', 'Beat Pulse (bImageBeat)'],
+            ['imageGlow', 'Outer Glow (bImageGlow)'],
+            ['tintImage', 'Tint Color (bTintImage)'],
+            ['mirrorFloor', 'Mirror Floor (bMirrorFloor)']
+          ].forEach(([key, lbl]) => {
+            const l = document.createElement('label');
+            l.className = 'check-row';
+            l.innerHTML = `<input type="checkbox" ${state[key] ? 'checked' : ''}> ${lbl}`;
+            l.querySelector('input').onchange = (e) => { state[key] = e.target.checked; rebuildPresetAndCode(); };
+            chkGrid.appendChild(l);
+          });
+          body.appendChild(chkGrid);
+        } else if (comp.kind === 'particle') {
+          body.appendChild(makeSlider('Count (nParticleCount)', state.pcount, 4, 80, 1, (v) => Math.round(v), (v) => { state.pcount = Math.round(v); }));
+          body.appendChild(makeSlider('Speed (fParticleSpeed)', state.pspeed, 0.2, 2.5, 0.05, (v) => v.toFixed(2), (v) => { state.pspeed = v; }));
+          if (comp.id === 'p:sparks') {
+            const l = document.createElement('label');
+            l.className = 'check-row';
+            l.innerHTML = `<input type="checkbox" ${state.rainbowSparks ? 'checked' : ''}> Rainbow Sparks (bRainbowSparks)`;
+            l.querySelector('input').onchange = (e) => { state.rainbowSparks = e.target.checked; rebuildPresetAndCode(); };
+            body.appendChild(l);
+          }
+        } else if (comp.id === 'bIncludeMilkWaves') {
+          const fld = document.createElement('div');
+          fld.className = 'field';
+          fld.innerHTML = `<label>Wave Mode (nWaveMode)</label><select>${WAVE_MODES.map((w) => `<option value="${w.v}" ${state.waveMode === w.v ? 'selected' : ''}>${w.label}</option>`).join('')}</select>`;
+          fld.querySelector('select').onchange = (e) => { state.waveMode = parseInt(e.target.value, 10); rebuildPresetAndCode(); };
+          body.appendChild(fld);
+          body.appendChild(makeSlider('Opacity (fWaveAlpha)', state.waveAlpha, 0.1, 1.0, 0.05, (v) => v.toFixed(2), (v) => { state.waveAlpha = v; }));
+          body.appendChild(makeSlider('Scale (fWaveScale)', state.waveScale, 0.3, 2.2, 0.05, (v) => v.toFixed(2), (v) => { state.waveScale = v; }));
+          const row = document.createElement('div');
+          row.className = 'row-inline';
+          row.style.gap = '14px';
+          [['waveThick', 'Thick Line'], ['waveDots', 'Dots'], ['waveAdditive', 'Additive Glow']].forEach(([k, lbl]) => {
+            const l = document.createElement('label');
+            l.className = 'check-row';
+            l.innerHTML = `<input type="checkbox" ${state[k] ? 'checked' : ''}> ${lbl}`;
+            l.querySelector('input').onchange = (e) => { state[k] = e.target.checked; rebuildPresetAndCode(); };
+            row.appendChild(l);
+          });
+          body.appendChild(row);
+        } else if (comp.id === 'bRunway' || comp.id === 'bMatrix') {
+          body.appendChild(makeSlider('Scroll Speed (fParticleSpeed)', state.pspeed, 0.2, 2.5, 0.05, (v) => v.toFixed(2), (v) => { state.pspeed = v; }));
+        } else {
+          const tip = document.createElement('div');
+          tip.style.cssText = 'font-size:11.5px;color:#7dd3fc;background:rgba(56,189,248,0.08);padding:8px 10px;border-radius:8px;border:1px solid rgba(56,189,248,0.2);';
+          tip.textContent = 'Automatically follows the Palette, Feedback Mode, and audio beat controls below.';
+          body.appendChild(tip);
+        }
+      }
+
+      function handleImageFile(file) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            state.imageName = file.name;
+            state.imageDataUrl = reader.result;
+            state.imageEl = img;
+            state.imageEnabled = true;
+            refreshAllUI();
+            statusText.textContent = `Loaded artwork: ${file.name} (${img.naturalWidth}×${img.naturalHeight})`;
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function optimizeDarkStickerImage() {
+        if (!state.imageEl) {
+          statusText.textContent = 'Select a PNG image first.';
+          return;
+        }
+        const maxDim = 768;
+        let w = state.imageEl.naturalWidth;
+        let h = state.imageEl.naturalHeight;
+        if (Math.max(w, h) > maxDim) {
+          const s = maxDim / Math.max(w, h);
+          w = Math.round(w * s);
+          h = Math.round(h * s);
+        }
+        const off = document.createElement('canvas');
+        off.width = w; off.height = h;
+        const octx = off.getContext('2d');
+        octx.drawImage(state.imageEl, 0, 0, w, h);
+        const idata = octx.getImageData(0, 0, w, h);
+        const d = idata.data;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] === 0) continue;
+          const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          if (lum < 95) {
+            d[i] = 4; d[i + 1] = 4; d[i + 2] = 5;
+          } else if (lum < 175) {
+            const t = (lum - 95) / 80;
+            const v = Math.round(4 + Math.pow(t, 1.6) * 251);
+            d[i] = v; d[i + 1] = v; d[i + 2] = v;
+          } else {
+            d[i] = 255; d[i + 1] = 255; d[i + 2] = 255;
+          }
+        }
+        octx.putImageData(idata, 0, 0);
+        const url = off.toDataURL('image/png');
+        const img = new Image();
+        img.onload = () => {
+          state.imageDataUrl = url;
+          state.imageEl = img;
+          state.imageBlend = 'normal';
+          state.tintImage = false;
+          state.imageGlow = false;
+          if (!state.imageName.endsWith('.png')) state.imageName = state.imageName.replace(/\.[^.]+$/, '') + '.png';
+          refreshAllUI();
+          statusText.textContent = `Optimized dark sticker (${w}×${h}) — click Download PNG to save alongside .milk.`;
+        };
+        img.src = url;
+      }
+
+      function downloadCurrentImage() {
+        if (!state.imageDataUrl) {
+          statusText.textContent = 'No image loaded.';
+          return;
+        }
+        const a = document.createElement('a');
+        a.href = state.imageDataUrl;
+        a.download = state.imageName || 'artwork.png';
+        a.click();
+      }
+
+      function syncGlobalInputsFromState() {
+        document.getElementById('inpPresetName').value = state.name;
+        selPalette.value = state.palette;
+        selFeedback.value = state.feedback;
+        document.getElementById('colBg').value = state.bgColor;
+        document.getElementById('txtBg').value = state.bgColor;
+        document.getElementById('colWave').value = state.waveHex;
+        document.getElementById('txtWave').value = state.waveHex;
+        document.getElementById('chkCycleTint').checked = state.cycleTint;
+        document.getElementById('chkStationCover').checked = state.stationCover;
+        document.getElementById('rngZoom').value = state.zoom;
+        document.getElementById('valZoom').textContent = state.zoom.toFixed(3);
+        document.getElementById('rngRot').value = state.rot;
+        document.getElementById('valRot').textContent = state.rot.toFixed(3);
+        document.getElementById('rngDecay').value = state.decay;
+        document.getElementById('valDecay').textContent = state.decay.toFixed(2);
+      }
+
+      function refreshAllUI() {
+        syncGlobalInputsFromState();
+        renderLibrary();
+        renderActiveChips();
+        renderInspector();
+        rebuildPresetAndCode();
+      }
+
+      function applyTemplate(tplName) {
+        const tpl = TEMPLATES[tplName];
+        if (!tpl) return;
+        state.name = tpl.name;
+        state.palette = tpl.palette;
+        state.feedback = tpl.feedback;
+        state.bgColor = tpl.bg;
+        state.layers = new Set(tpl.layers || []);
+        state.particles = new Set(tpl.particles || []);
+        state.pcount = tpl.pcount || 28;
+        state.pspeed = tpl.pspeed || 1.0;
+        if (tpl.imageAnim) state.imageAnim = tpl.imageAnim;
+        if (tpl.imageBlend) state.imageBlend = tpl.imageBlend;
+        if (tpl.imageScale !== undefined) state.imageScale = tpl.imageScale;
+        if (tpl.imageGlow !== undefined) state.imageGlow = tpl.imageGlow;
+        if (tpl.mirrorFloor !== undefined) state.mirrorFloor = tpl.mirrorFloor;
+        if (tpl.beatStrength !== undefined) state.beatStrength = tpl.beatStrength;
+        state.selectedComp = (tpl.layers && tpl.layers[0]) || 'bRetroSun';
+        clearSurfaceBuffers();
+        refreshAllUI();
+        statusText.textContent = `Applied template: ${tplName}`;
+      }
+
+      document.getElementById('compSearch').addEventListener('input', renderLibrary);
+      document.getElementById('inpPresetName').addEventListener('input', (e) => { state.name = e.target.value; rebuildPresetAndCode(); });
+      document.getElementById('btnApplyTemplate').addEventListener('click', () => applyTemplate(selTemplate.value));
+      document.getElementById('btnClearAll').addEventListener('click', () => {
+        state.layers.clear(); state.particles.clear(); state.imageEnabled = false;
+        clearSurfaceBuffers(); refreshAllUI();
+        statusText.textContent = 'Cleared all components.';
+      });
+
+      selPalette.addEventListener('change', (e) => { state.palette = e.target.value; rebuildPresetAndCode(); });
+      selFeedback.addEventListener('change', (e) => { state.feedback = e.target.value; clearSurfaceBuffers(); rebuildPresetAndCode(); });
+      document.getElementById('colBg').addEventListener('input', (e) => { state.bgColor = e.target.value; document.getElementById('txtBg').value = e.target.value; rebuildPresetAndCode(); });
+      document.getElementById('txtBg').addEventListener('input', (e) => {
+        if (/^#[0-9a-f]{6}$/i.test(e.target.value)) { state.bgColor = e.target.value; document.getElementById('colBg').value = e.target.value; rebuildPresetAndCode(); }
+      });
+      document.getElementById('colWave').addEventListener('input', (e) => { state.waveHex = e.target.value; document.getElementById('txtWave').value = e.target.value; rebuildPresetAndCode(); });
+      document.getElementById('txtWave').addEventListener('input', (e) => {
+        if (/^#[0-9a-f]{6}$/i.test(e.target.value)) { state.waveHex = e.target.value; document.getElementById('colWave').value = e.target.value; rebuildPresetAndCode(); }
+      });
+      document.getElementById('chkCycleTint').addEventListener('change', (e) => { state.cycleTint = e.target.checked; rebuildPresetAndCode(); });
+      document.getElementById('chkStationCover').addEventListener('change', (e) => { state.stationCover = e.target.checked; rebuildPresetAndCode(); });
+
+      document.getElementById('rngZoom').addEventListener('input', (e) => { state.zoom = parseFloat(e.target.value); document.getElementById('valZoom').textContent = state.zoom.toFixed(3); rebuildPresetAndCode(); });
+      document.getElementById('rngRot').addEventListener('input', (e) => { state.rot = parseFloat(e.target.value); document.getElementById('valRot').textContent = state.rot.toFixed(3); rebuildPresetAndCode(); });
+      document.getElementById('rngDecay').addEventListener('input', (e) => { state.decay = parseFloat(e.target.value); document.getElementById('valDecay').textContent = state.decay.toFixed(2); rebuildPresetAndCode(); });
+
+      milkOutput.addEventListener('input', () => {
+        activeParsedPreset = parseMilkPreset(milkOutput.value);
+      });
+
+      const importInput = document.getElementById('importMilkInput');
+      document.getElementById('btnImportMilk').addEventListener('click', () => importInput.click());
+      importInput.addEventListener('change', () => {
+        const f = importInput.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          const txt = String(r.result || '');
+          const p = parseMilkPreset(txt);
+          state.name = f.name.replace(/\.milk$/i, '');
+          state.palette = PALETTES.includes(p.palette) ? p.palette : 'custom';
+          state.feedback = FEEDBACK_MODES.includes(p.feedbackMode) ? p.feedbackMode : 'radial';
+          if (/^#[0-9a-f]{6}$/i.test(p.bgColor)) state.bgColor = p.bgColor;
+          state.cycleTint = !!p.cycleTint;
+          state.zoom = p.zoom; state.rot = p.rot; state.decay = p.decay;
+          state.layers.clear();
+          const mapLayer = {
+            nebula: 'bNebula', horizon: 'bHorizon', starfield: 'bStarfield', runway: 'bRunway',
+            retroSun: 'bRetroSun', retroMountains: 'bRetroMountains', matrix: 'bMatrix', scanlines: 'bScanlines',
+            retroWave: 'bRetroWave', retroBars: 'bRetroBars', ringEq: 'bRingEq', imageAurora: 'bImageAurora',
+            includeMilkWaves: 'bIncludeMilkWaves', halo: 'bHalo', imageRays: 'bImageRays', lasers: 'bLasers',
+            wingSilk: 'bWingSilk', lightning: 'bLightning', footRipple: 'bFootRipple'
+          };
+          Object.entries(mapLayer).forEach(([prop, key]) => { if (p[prop]) state.layers.add(key); });
+          state.particles = new Set(p.particles || []);
+          if (p.sparkCount > 0) state.particles.add('sparks');
+          if (p.particleCount > 0) state.pcount = p.particleCount;
+          state.pspeed = p.particleSpeed || 1.0;
+          if (p.imageFile) {
+            state.imageEnabled = true; state.imageName = p.imageFile;
+            state.imageScale = p.imageScale; state.imageAlpha = p.imageAlpha;
+            state.imageBlend = IMAGE_BLENDS.includes(p.imageBlend) ? p.imageBlend : 'screen';
+            state.imageAnim = IMAGE_ANIMS.includes(p.imageAnim) ? p.imageAnim : 'none';
+            state.tintImage = p.tintImage; state.imageGlow = p.imageGlow;
+            state.imageBeat = p.imageBeat; state.mirrorFloor = p.mirrorFloor;
+            if (p.beatStrength !== null) state.beatStrength = p.beatStrength;
+          }
+          milkOutput.value = txt;
+          activeParsedPreset = p;
+          syncGlobalInputsFromState();
+          renderLibrary(); renderActiveChips(); renderInspector();
+          clearSurfaceBuffers();
+          statusText.textContent = `Loaded: ${f.name}${p.imageFile ? ` (drop "${p.imageFile}" in Custom Image to preview)` : ''}`;
+        };
+        r.readAsText(f);
+        importInput.value = '';
+      });
+
+      document.getElementById('btnCopyMilk').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(milkOutput.value);
+          statusText.textContent = 'Copied .milk preset to clipboard.';
+        } catch {
+          milkOutput.select(); document.execCommand('copy');
+          statusText.textContent = 'Copied .milk preset.';
+        }
+      });
+
+      document.getElementById('btnDownloadMilk').addEventListener('click', () => {
+        const safe = (state.name || 'Custom Preset').replace(/[\\/:*?"<>|]/g, '').trim() || 'Custom Preset';
+        const blob = new Blob([milkOutput.value], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${safe}.milk`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        statusText.textContent = `Downloaded ${safe}.milk — place into Music/Arch Radio/Presets and Reload in Arch Radio.`;
+      });
+
+      const previewFrame = document.getElementById('previewFrame');
+      document.querySelectorAll('.mode-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.mode-tab').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.previewMode = btn.dataset.mode;
+          previewFrame.className = `preview-frame mode-${state.previewMode}${state.showHud ? ' show-hud' : ''}`;
+          clearSurfaceBuffers();
+        });
+      });
+
+      document.getElementById('btnPlayPause').addEventListener('click', (e) => {
+        state.playing = !state.playing;
+        e.target.textContent = state.playing ? 'Pause' : 'Play';
+      });
+      document.getElementById('btnResetTrails').addEventListener('click', clearSurfaceBuffers);
+      document.getElementById('btnToggleHud').addEventListener('click', () => {
+        state.showHud = !state.showHud;
+        previewFrame.classList.toggle('show-hud', state.showHud);
+      });
+      document.getElementById('rngBpm').addEventListener('input', (e) => {
+        state.bpm = parseInt(e.target.value, 10);
+        document.getElementById('valBpm').textContent = state.bpm;
+      });
+      document.getElementById('rngEnergy').addEventListener('input', (e) => {
+        state.energy = parseFloat(e.target.value);
+        document.getElementById('valEnergy').textContent = state.energy.toFixed(2);
+      });
+
+      const canvas = document.getElementById('liveCanvas');
+      const ctx = canvas.getContext('2d');
+      const studioSurface = { buf: null, bufCtx: null, prev: null, prevCtx: null };
+      const freqData = new Uint8Array(64);
+      const timeData = new Uint8Array(128);
+      let simT = 0;
+
+      function clearSurfaceBuffers() {
+        if (studioSurface.bufCtx && studioSurface.buf) {
+          studioSurface.bufCtx.clearRect(0, 0, studioSurface.buf.width, studioSurface.buf.height);
+        }
+        if (studioSurface.prevCtx && studioSurface.prev) {
+          studioSurface.prevCtx.clearRect(0, 0, studioSurface.prev.width, studioSurface.prev.height);
+        }
+      }
+
+      function renderLoop() {
+        requestAnimationFrame(renderLoop);
+        if (!state.playing || !activeParsedPreset) return;
+
+        const rect = previewFrame.getBoundingClientRect();
+        const cw = Math.max(120, Math.round(rect.width));
+        const ch = Math.max(32, Math.round(rect.height));
+        if (canvas.width !== cw || canvas.height !== ch) {
+          canvas.width = cw;
+          canvas.height = ch;
+        }
+
+        simT += 0.018;
+        const beatSec = 60 / Math.max(60, state.bpm);
+        const beatPhase = (simT / beatSec) % 1;
+        const kick = Math.exp(-beatPhase * 8.0) * Math.min(1.25, state.energy);
+        const bass = Math.min(1, (0.24 + kick * 0.72) * state.energy);
+        const mid = Math.min(1, (0.30 + 0.36 * Math.abs(Math.sin(simT * 2.1))) * state.energy);
+        const treble = Math.min(1, (0.24 + 0.42 * Math.abs(Math.sin(simT * 5.2))) * state.energy);
+
+        for (let i = 0; i < freqData.length; i++) {
+          const frac = i / freqData.length;
+          const band = frac < 0.25 ? bass : (frac < 0.6 ? mid : treble);
+          const ripple = 0.55 + 0.45 * Math.sin(i * 0.52 + simT * 4.2) * Math.cos(i * 0.21 - simT * 2.7);
+          freqData[i] = Math.max(0, Math.min(255, Math.round(band * ripple * 245)));
+        }
+        for (let i = 0; i < timeData.length; i++) {
+          const frac = i / timeData.length;
+          const wv = Math.sin(frac * Math.PI * 6 + simT * 4.4) * (0.35 + bass * 0.45)
+            + Math.sin(frac * Math.PI * 14 - simT * 6.8) * (0.14 + treble * 0.32)
+            + Math.cos(frac * Math.PI * 2 + simT * 2.3) * (0.15 + mid * 0.22);
+          timeData[i] = Math.max(0, Math.min(255, Math.round(128 + wv * 96)));
+        }
+
+        const { bw, bh, buf, bufCtx, prev, prevCtx } = ensureSurfaceBuffers(studioSurface, cw, ch, 340, 32);
+        const spriteEl = (state.imageEnabled && state.imageEl && state.imageEl.complete) ? state.imageEl : null;
+
+        renderParsedMilkPreset(
+          bufCtx, prevCtx, buf, prev, bw, bh,
+          freqData, timeData, activeParsedPreset,
+          bass, mid, treble, simT, false, 0, spriteEl, kick
+        );
+
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(buf, 0, 0, cw, ch);
+      }
+
+      applyTemplate('80s Outrun Synthwave');
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>
