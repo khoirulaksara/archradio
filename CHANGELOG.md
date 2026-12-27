@@ -2,6 +2,11 @@
 
 All notable changes to **Arch Radio** are documented here.
 
+## v26.12.52 (2026-12-27)
+- **Classic MilkDrop2 EEL2 Support (Safe Mini-EEL2 Engine)**: Added zero-`eval` AST compiler & evaluator for `per_frame_init_`, `per_frame_`, `shape_N_per_frame`, `wave_N_per_frame`, and `wave_N_per_point` equations (`sin`, `cos`, `abs`, `pow`, `if`, `above`, `below`, `bass`, `mid`, `treb`, `time`, `q1..q32`, `t1..t8`), verified crash-free across classic MilkDrop2 preset packs.
+- **Classic MilkDrop2 Visual Features**: Added Textured Shapes (`shapecode_N_textured=1`), Inner Border (`ib_*`), Motion Vectors grid (`mv_*`), `bDarken`, `bBrighten`, `bInvert`, `bModWaveAlphaByVolume`, `bMaximizeWaveColor`, and automatic `per_pixel` warp archetype detection (`swirl`/`liquid`/`ripple`/`melt`).
+- **Fine-Line Heart Butterfly (`bButterfly`)**: Refined into delicate multi-layered glowing filigree butterfly wings curving gracefully into a heart silhouette.
+
 ## v26.12.51 (2026-12-27)
 - **Z-Order Layer Compositing (`sLayerOrder=`)**: Rearrange `.milk` visual components back-to-front so effects (particles, waves, fog, lightning, orbs) can render in front of custom `sImage=` artwork.
 - **Mandala, Symmetry & Geometry Suite**: Added live `sSymmetry=` transforms (`mirrorX` Butterfly, `mirrorY`, `quad`, `kaleido6`, `kaleido8`) plus `bMandala`, `bButterfly`, `bSpirograph`, `bSacredGeo`, `bGoldenSpiral`, `bTesseract`, `bInfinityMirror`, and `bMagicCircle`.

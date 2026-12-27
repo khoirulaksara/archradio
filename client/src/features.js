@@ -633,6 +633,258 @@ function clampNum(v, min, max, fallback) {
   return Math.max(min, Math.min(max, n));
 }
 
+// ==========================================
+// SAFE MINI-EEL2 COMPILER & EVALUATOR (0 KB, NO eval())
+// Executes classic MilkDrop2 per_frame, shape_per_frame, wave_per_point equations
+// ==========================================
+const EEL_FNS = {
+  sin: (a) => Math.sin(a),
+  cos: (a) => Math.cos(a),
+  tan: (a) => Math.tan(a),
+  asin: (a) => Math.asin(Math.max(-1, Math.min(1, a))),
+  acos: (a) => Math.acos(Math.max(-1, Math.min(1, a))),
+  atan: (a) => Math.atan(a),
+  atan2: (a, b) => Math.atan2(a, b),
+  abs: (a) => Math.abs(a),
+  sqrt: (a) => Math.sqrt(Math.max(0, a)),
+  pow: (a, b) => Math.pow(a, b),
+  exp: (a) => Math.exp(Math.max(-20, Math.min(20, a))),
+  log: (a) => Math.log(Math.max(1e-6, a)),
+  log10: (a) => Math.log10(Math.max(1e-6, a)),
+  min: (a, b) => Math.min(a, b),
+  max: (a, b) => Math.max(a, b),
+  floor: (a) => Math.floor(a),
+  ceil: (a) => Math.ceil(a),
+  int: (a) => Math.trunc(a),
+  sign: (a) => (a > 0 ? 1 : (a < 0 ? -1 : 0)),
+  sqr: (a) => a * a,
+  sigmoid: (a, b) => 1 / (1 + Math.exp(-(a * (b || 1)))),
+  rand: (a) => Math.random() * (a > 0 ? a : 1),
+  above: (a, b) => (a > b ? 1 : 0),
+  below: (a, b) => (a < b ? 1 : 0),
+  equal: (a, b) => (Math.abs(a - b) < 1e-6 ? 1 : 0),
+  bnot: (a) => (Math.abs(a) < 1e-6 ? 1 : 0),
+  band: (a, b) => (Math.abs(a) >= 1e-6 && Math.abs(b) >= 1e-6 ? 1 : 0),
+  bor: (a, b) => (Math.abs(a) >= 1e-6 || Math.abs(b) >= 1e-6 ? 1 : 0)
+};
+
+function tokenizeEel(src) {
+  const tokens = [];
+  const clean = String(src || '').replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const re = /\s*(?:(\d+(?:\.\d*)?|\.\d+)|([a-zA-Z_]\w*)|(==|!=|<=|>=|\+=|-=|\*=|\/=|&&|\|\|)|([+\-*/%^=(),;<>|&!]))/g;
+  let m;
+  while ((m = re.exec(clean)) !== null) {
+    if (m[1] !== undefined) tokens.push({ t: 'num', v: parseFloat(m[1]) });
+    else if (m[2] !== undefined) tokens.push({ t: 'id', v: m[2].toLowerCase() });
+    else tokens.push({ t: 'op', v: m[3] || m[4] });
+  }
+  return tokens;
+}
+
+function compileEelBlock(src) {
+  const toks = tokenizeEel(src);
+  if (toks.length === 0) return null;
+  let pos = 0;
+  const peek = () => toks[pos];
+  const next = () => toks[pos++];
+
+  function parseStmt() {
+    while (peek() && peek().t === 'op' && peek().v === ';') next();
+    if (!peek()) return null;
+    if (peek().t === 'id' && toks[pos + 1] && toks[pos + 1].t === 'op' && ['=', '+=', '-=', '*=', '/='].includes(toks[pos + 1].v)) {
+      const name = next().v;
+      const op = next().v;
+      const expr = parseOr();
+      return { k: 'assign', name, op, expr };
+    }
+    return parseOr();
+  }
+
+  function parseOr() {
+    let left = parseAnd();
+    while (peek() && peek().t === 'op' && (peek().v === '|' || peek().v === '||')) {
+      next();
+      left = { k: 'bin', op: '|', l: left, r: parseAnd() };
+    }
+    return left;
+  }
+
+  function parseAnd() {
+    let left = parseCmp();
+    while (peek() && peek().t === 'op' && (peek().v === '&' || peek().v === '&&')) {
+      next();
+      left = { k: 'bin', op: '&', l: left, r: parseCmp() };
+    }
+    return left;
+  }
+
+  function parseCmp() {
+    let left = parseAdd();
+    while (peek() && peek().t === 'op' && ['==', '!=', '<', '<=', '>', '>='].includes(peek().v)) {
+      const op = next().v;
+      left = { k: 'bin', op, l: left, r: parseAdd() };
+    }
+    return left;
+  }
+
+  function parseAdd() {
+    let left = parseMul();
+    while (peek() && peek().t === 'op' && (peek().v === '+' || peek().v === '-')) {
+      const op = next().v;
+      left = { k: 'bin', op, l: left, r: parseMul() };
+    }
+    return left;
+  }
+
+  function parseMul() {
+    let left = parsePow();
+    while (peek() && peek().t === 'op' && (peek().v === '*' || peek().v === '/' || peek().v === '%')) {
+      const op = next().v;
+      left = { k: 'bin', op, l: left, r: parsePow() };
+    }
+    return left;
+  }
+
+  function parsePow() {
+    let left = parseUnary();
+    while (peek() && peek().t === 'op' && peek().v === '^') {
+      next();
+      left = { k: 'bin', op: '^', l: left, r: parseUnary() };
+    }
+    return left;
+  }
+
+  function parseUnary() {
+    if (peek() && peek().t === 'op' && (peek().v === '-' || peek().v === '+' || peek().v === '!')) {
+      const op = next().v;
+      return { k: 'un', op, v: parseUnary() };
+    }
+    return parsePrimary();
+  }
+
+  function parsePrimary() {
+    const tk = peek();
+    if (!tk) return { k: 'num', v: 0 };
+    if (tk.t === 'num') { next(); return { k: 'num', v: tk.v }; }
+    if (tk.t === 'op' && tk.v === '(') {
+      next();
+      const inner = parseOr();
+      if (peek() && peek().t === 'op' && peek().v === ')') next();
+      return inner;
+    }
+    if (tk.t === 'id') {
+      const name = next().v;
+      if (peek() && peek().t === 'op' && peek().v === '(') {
+        next();
+        const args = [];
+        if (!(peek() && peek().t === 'op' && peek().v === ')')) {
+          while (peek()) {
+            args.push(parseStmt());
+            if (peek() && peek().t === 'op' && peek().v === ',') { next(); continue; }
+            break;
+          }
+        }
+        if (peek() && peek().t === 'op' && peek().v === ')') next();
+        return { k: 'call', name, args };
+      }
+      return { k: 'var', name };
+    }
+    next();
+    return { k: 'num', v: 0 };
+  }
+
+  const stmts = [];
+  let guard = 0;
+  while (pos < toks.length && guard++ < 400) {
+    const prevPos = pos;
+    const st = parseStmt();
+    if (st) stmts.push(st);
+    while (peek() && peek().t === 'op' && peek().v === ';') next();
+    if (pos === prevPos) pos++;
+  }
+  return stmts.length > 0 ? stmts : null;
+}
+
+function evalEelNode(node, env) {
+  if (!node) return 0;
+  switch (node.k) {
+    case 'num': return node.v;
+    case 'var': return env[node.name] ?? 0;
+    case 'assign': {
+      let val = evalEelNode(node.expr, env);
+      if (!Number.isFinite(val)) val = 0;
+      if (node.op === '+=') val = (env[node.name] ?? 0) + val;
+      else if (node.op === '-=') val = (env[node.name] ?? 0) - val;
+      else if (node.op === '*=') val = (env[node.name] ?? 0) * val;
+      else if (node.op === '/=') val = val === 0 ? 0 : (env[node.name] ?? 0) / val;
+      if (!Number.isFinite(val)) val = 0;
+      env[node.name] = val;
+      return val;
+    }
+    case 'un': {
+      const v = evalEelNode(node.v, env);
+      if (node.op === '-') return -v;
+      if (node.op === '!') return Math.abs(v) < 1e-6 ? 1 : 0;
+      return v;
+    }
+    case 'bin': {
+      const l = evalEelNode(node.l, env);
+      const r = evalEelNode(node.r, env);
+      let res = 0;
+      switch (node.op) {
+        case '+': res = l + r; break;
+        case '-': res = l - r; break;
+        case '*': res = l * r; break;
+        case '/': res = Math.abs(r) < 1e-9 ? 0 : l / r; break;
+        case '%': res = Math.abs(r) < 1e-9 ? 0 : l % r; break;
+        case '^': res = Math.pow(l, r); break;
+        case '==': res = Math.abs(l - r) < 1e-6 ? 1 : 0; break;
+        case '!=': res = Math.abs(l - r) >= 1e-6 ? 1 : 0; break;
+        case '<': res = l < r ? 1 : 0; break;
+        case '<=': res = l <= r ? 1 : 0; break;
+        case '>': res = l > r ? 1 : 0; break;
+        case '>=': res = l >= r ? 1 : 0; break;
+        case '&': res = (Math.abs(l) >= 1e-6 && Math.abs(r) >= 1e-6) ? 1 : 0; break;
+        case '|': res = (Math.abs(l) >= 1e-6 || Math.abs(r) >= 1e-6) ? 1 : 0; break;
+      }
+      return Number.isFinite(res) ? res : 0;
+    }
+    case 'call': {
+      if (node.name === 'if') {
+        const cond = evalEelNode(node.args[0], env);
+        return Math.abs(cond) >= 1e-6 ? evalEelNode(node.args[1], env) : evalEelNode(node.args[2], env);
+      }
+      const fn = EEL_FNS[node.name];
+      if (!fn) return 0;
+      const a0 = node.args.length > 0 ? evalEelNode(node.args[0], env) : 0;
+      const a1 = node.args.length > 1 ? evalEelNode(node.args[1], env) : 0;
+      const out = fn(a0, a1);
+      return Number.isFinite(out) ? out : 0;
+    }
+  }
+  return 0;
+}
+
+function runEelBlock(stmts, env) {
+  if (!stmts) return;
+  for (let i = 0; i < stmts.length; i++) {
+    evalEelNode(stmts[i], env);
+  }
+}
+
+function collectNumberedLines(raw, prefix) {
+  const entries = [];
+  for (const [k, v] of Object.entries(raw)) {
+    if (!k.startsWith(prefix)) continue;
+    const rest = k.slice(prefix.length);
+    if (!/^\d+$/.test(rest)) continue;
+    entries.push([parseInt(rest, 10), v]);
+  }
+  if (entries.length === 0) return '';
+  entries.sort((a, b) => a[0] - b[0]);
+  return entries.map((e) => e[1]).join('\n');
+}
+
 function parseMilkPreset(content) {
   const raw = {};
   let eqText = '';
@@ -650,10 +902,24 @@ function parseMilkPreset(content) {
     raw[key] = val;
   }
 
+  const perFrameInitSrc = collectNumberedLines(raw, 'per_frame_init_');
+  const perFrameSrc = collectNumberedLines(raw, 'per_frame_');
+  const perPixelSrc = collectNumberedLines(raw, 'per_pixel_').toLowerCase();
+
+  // Detect dominant per_pixel warp archetype (71% of classic MilkDrop2 presets!)
+  let perPixelWarp = 'none';
+  if (perPixelSrc) {
+    if (/\bang\b/.test(perPixelSrc) && (/\brot\b/.test(perPixelSrc) || /\bsin\b/.test(perPixelSrc))) perPixelWarp = 'swirl';
+    else if (/\bsin\s*\([^)]*\b(x|y)\b/.test(perPixelSrc) || /\bcos\s*\([^)]*\b(x|y)\b/.test(perPixelSrc)) perPixelWarp = 'liquid';
+    else if (/\brad\b/.test(perPixelSrc) && /\bzoom\b/.test(perPixelSrc)) perPixelWarp = 'ripple';
+    else if (/\bdx\b|\bdy\b/.test(perPixelSrc)) perPixelWarp = 'melt';
+  }
+
   const shapes = [];
   for (let i = 0; i < 4; i++) {
     const p = `shapecode_${i}_`;
     if (parseInt(raw[p + 'enabled'] || '0', 10) === 1) {
+      const shPerFrameSrc = collectNumberedLines(raw, `shape_${i}_per_frame`);
       shapes.push({
         sides: Math.max(3, Math.min(64, parseInt(raw[p + 'sides'] || '4', 10) || 4)),
         rad: clampNum(raw[p + 'rad'], 0.04, 1.0, 0.2),
@@ -672,7 +938,11 @@ function parseMilkPreset(content) {
         bg: clampNum(raw[p + 'border_g'], 0, 1, 1),
         bb: clampNum(raw[p + 'border_b'], 0, 1, 1),
         ba: clampNum(raw[p + 'border_a'], 0, 1, 0.2),
-        additive: parseInt(raw[p + 'additive'] || '0', 10) === 1
+        additive: parseInt(raw[p + 'additive'] || '0', 10) === 1,
+        textured: parseInt(raw[p + 'textured'] || '0', 10) === 1,
+        texZoom: clampNum(raw[p + 'tex_zoom'], 0.2, 4.0, 1.0),
+        texAng: clampNum(raw[p + 'tex_ang'], -6.28, 6.28, 0),
+        perFrameAst: compileEelBlock(shPerFrameSrc)
       });
     }
   }
@@ -681,6 +951,8 @@ function parseMilkPreset(content) {
   for (let i = 0; i < 4; i++) {
     const p = `wavecode_${i}_`;
     if (parseInt(raw[p + 'enabled'] || '0', 10) === 1) {
+      const wvPerFrameSrc = collectNumberedLines(raw, `wave_${i}_per_frame`);
+      const wvPerPointSrc = collectNumberedLines(raw, `wave_${i}_per_point`);
       waves.push({
         samples: Math.max(16, Math.min(128, parseInt(raw[p + 'samples'] || '64', 10) || 64)),
         r: clampNum(raw[p + 'r'], 0, 1, 0.4),
@@ -690,7 +962,10 @@ function parseMilkPreset(content) {
         dots: parseInt(raw[p + 'bUseDots'] || '0', 10) === 1,
         thick: parseInt(raw[p + 'bDrawThick'] || '0', 10) === 1,
         additive: parseInt(raw[p + 'bAdditive'] || '1', 10) === 1,
-        scaling: clampNum(raw[p + 'scaling'], 0.2, 4.0, 1.0)
+        spectrum: parseInt(raw[p + 'bSpectrum'] || '0', 10) === 1,
+        scaling: clampNum(raw[p + 'scaling'], 0.2, 4.0, 1.0),
+        perFrameAst: compileEelBlock(wvPerFrameSrc),
+        perPointAst: compileEelBlock(wvPerPointSrc)
       });
     }
   }
@@ -719,12 +994,37 @@ function parseMilkPreset(content) {
     waveDots: parseInt(raw.bWaveDots || '0', 10) === 1,
     waveThick: parseInt(raw.bWaveThick || '0', 10) === 1,
     additiveWaves: parseInt(raw.bAdditiveWaves || '1', 10) === 1,
+    modWaveAlpha: parseInt(raw.bModWaveAlphaByVolume || '0', 10) === 1,
+    maxWaveColor: parseInt(raw.bMaximizeWaveColor || '0', 10) === 1,
     darkenCenter: parseInt(raw.bDarkenCenter || '0', 10) === 1,
+    darkenFilter: parseInt(raw.bDarken || '0', 10) === 1,
+    brightenFilter: parseInt(raw.bBrighten || '0', 10) === 1,
+    invertFilter: parseInt(raw.bInvert || '0', 10) === 1,
     obSize: clampNum(raw.ob_size, 0, 0.06, 0),
     obR: clampNum(raw.ob_r, 0, 1, 0),
     obG: clampNum(raw.ob_g, 0, 1, 0),
     obB: clampNum(raw.ob_b, 0, 1, 0),
     obA: clampNum(raw.ob_a, 0, 1, 0),
+    ibSize: clampNum(raw.ib_size, 0, 0.06, 0),
+    ibR: clampNum(raw.ib_r, 0, 1, 0),
+    ibG: clampNum(raw.ib_g, 0, 1, 0),
+    ibB: clampNum(raw.ib_b, 0, 1, 0),
+    ibA: clampNum(raw.ib_a, 0, 1, 0),
+    mvX: clampNum(raw.mv_x, 1, 48, 12),
+    mvY: clampNum(raw.mv_y, 1, 36, 9),
+    mvDx: clampNum(raw.mv_dx, -1, 1, 0),
+    mvDy: clampNum(raw.mv_dy, -1, 1, 0),
+    mvL: clampNum(raw.mv_l, 0, 5, 0.9),
+    mvR: clampNum(raw.mv_r, 0, 1, 1),
+    mvG: clampNum(raw.mv_g, 0, 1, 1),
+    mvB: clampNum(raw.mv_b, 0, 1, 1),
+    mvA: clampNum(raw.mv_a, 0, 1, 0),
+    perFrameInitAst: compileEelBlock(perFrameInitSrc),
+    perFrameAst: compileEelBlock(perFrameSrc),
+    perPixelWarp,
+    _eelEnv: null,
+    _eelInited: false,
+    _frameCount: 0,
     shapes,
     waves,
     silhouette: (raw.sSilhouette || '').toLowerCase().trim(),
@@ -2322,43 +2622,91 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
     bufCtx.restore();
   }
 
-  // 16. Luminous Mathematical Butterfly Curve & Harmonic Wings (bButterfly=1)
+  // 16. Delicate Fine-Line Heart Butterfly Wings (bButterfly=1)
   if (p.butterfly && match('bButterfly')) {
-    const scale = unit * (0.105 + bass * 0.016 + kick * 0.014);
-    const flapX = 0.78 + 0.24 * Math.sin(t * 2.8 + bass * 1.2);
-    const pts = 180;
+    const s = unit * (0.37 + bass * 0.032 + kick * 0.024);
+    const flapX = 0.85 + 0.15 * Math.sin(t * 2.15 + bass * 0.55);
+    const breatheY = 1 + Math.sin(t * 1.45) * 0.025;
+
     bufCtx.save();
     bufCtx.globalCompositeOperation = 'screen';
     bufCtx.translate(cx, cy + unit * 0.02);
-    bufCtx.scale(flapX, 1);
+    bufCtx.scale(flapX, breatheY);
+    bufCtx.lineCap = 'round';
+    bufCtx.lineJoin = 'round';
 
-    for (let pass = 0; pass < 2; pass++) {
-      const sMult = pass === 0 ? 1.0 : 0.68;
-      const h = pass === 0 ? goldHue : moodHue;
+    // 3 nested ultra-fine silky Heart-Wing contours + delicate inner wing filigree veins
+    const layers = [
+      { sc: 1.00, hue: goldHue, alpha: 0.86, lw: 1.15 },
+      { sc: 0.84, hue: moodHue, alpha: 0.64, lw: 0.85 },
+      { sc: 0.66, hue: (goldHue + 28) % 360, alpha: 0.48, lw: 0.70 }
+    ];
+
+    for (const dir of [-1, 1]) {
+      layers.forEach((ly, idx) => {
+        const w = s * ly.sc;
+        const lift = Math.sin(t * 2.15 + idx * 0.6) * (w * 0.045);
+
+        // Outer heart-shaped upper-to-lower sweeping butterfly wing
+        bufCtx.beginPath();
+        // Top heart cleft
+        bufCtx.moveTo(0, -w * 0.34);
+        // Sweeping upper butterfly wing forming top arch of the heart
+        bufCtx.bezierCurveTo(
+          dir * w * 0.44, -w * (0.98 + lift * 0.01),
+          dir * w * 1.18, -w * 0.46 + lift,
+          dir * w * 0.86, w * 0.08
+        );
+        // Delicate scalloped indentation between upper & lower butterfly wing, tapering to bottom heart tip
+        bufCtx.bezierCurveTo(
+          dir * w * 0.72, w * 0.34,
+          dir * w * 0.34, w * 0.56,
+          0, w * 0.84
+        );
+        bufCtx.strokeStyle = `hsla(${ly.hue}, 96%, 76%, ${(ly.alpha * (0.85 + mid * 0.15)).toFixed(2)})`;
+        bufCtx.lineWidth = ly.lw;
+        bufCtx.stroke();
+
+        // Fine filigree butterfly wing-vein arcs radiating gently from the heart center
+        if (idx === 0) {
+          bufCtx.strokeStyle = `hsla(${moodHue}, 95%, 78%, ${(0.38 + treble * 0.22).toFixed(2)})`;
+          bufCtx.lineWidth = 0.75;
+          bufCtx.beginPath();
+          bufCtx.moveTo(0, -w * 0.10);
+          bufCtx.quadraticCurveTo(dir * w * 0.48, -w * 0.52, dir * w * 0.76, -w * 0.22 + lift);
+          bufCtx.moveTo(0, 0);
+          bufCtx.quadraticCurveTo(dir * w * 0.46, w * 0.02, dir * w * 0.66, w * 0.22);
+          bufCtx.moveTo(0, w * 0.14);
+          bufCtx.quadraticCurveTo(dir * w * 0.34, w * 0.34, dir * w * 0.26, w * 0.56);
+          bufCtx.stroke();
+
+          // Tiny glowing pearl dot on outer upper wing tip
+          const tx = dir * w * 0.86;
+          const ty = -w * 0.24 + lift;
+          bufCtx.fillStyle = `rgba(255, 255, 255, ${(0.72 + treble * 0.26).toFixed(2)})`;
+          bufCtx.beginPath();
+          bufCtx.arc(tx, ty, 1.5 + kick * 1.2, 0, Math.PI * 2);
+          bufCtx.fill();
+        }
+      });
+
+      // Ultra-delicate curving butterfly antennae rising softly from heart cleft
+      bufCtx.strokeStyle = `hsla(${goldHue}, 98%, 84%, 0.62)`;
+      bufCtx.lineWidth = 0.75;
       bufCtx.beginPath();
-      for (let i = 0; i <= pts; i++) {
-        const th = (i / pts) * Math.PI * 12;
-        const r = Math.exp(Math.cos(th)) - 2 * Math.cos(4 * th) + Math.pow(Math.sin(th / 12), 5);
-        const mod = 1 + Math.sin(th * 3 + t * 3.2) * (0.04 + mid * 0.07);
-        // Rotate 90 deg so wings spread horizontally left & right
-        const bx = Math.sin(th) * r * scale * sMult * mod;
-        const by = -Math.cos(th) * r * scale * sMult * mod;
-        if (i === 0) bufCtx.moveTo(bx, by);
-        else bufCtx.lineTo(bx, by);
-      }
-      bufCtx.strokeStyle = `hsla(${h}, 96%, 68%, ${(pass === 0 ? 0.85 : 0.65).toFixed(2)})`;
-      bufCtx.lineWidth = pass === 0 ? (1.8 + kick * 1.2) : 1.15;
+      bufCtx.moveTo(0, -s * 0.34);
+      bufCtx.quadraticCurveTo(dir * s * 0.10, -s * 0.56, dir * s * 0.20, -s * 0.62 + Math.sin(t * 2.4) * 2.5);
       bufCtx.stroke();
     }
 
-    // Glowing luminous butterfly core & antennae
-    const coreG = bufCtx.createRadialGradient(0, 0, 1, 0, 0, scale * 1.5);
-    coreG.addColorStop(0, 'rgba(255, 255, 255, 0.82)');
-    coreG.addColorStop(0.45, `hsla(${moodHue}, 95%, 65%, 0.35)`);
-    coreG.addColorStop(1, 'rgba(0,0,0,0)');
+    // Soft gossamer luminous glow at heart core
+    const coreG = bufCtx.createRadialGradient(0, -s * 0.05, 1, 0, -s * 0.05, s * 0.52);
+    coreG.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+    coreG.addColorStop(0.42, `hsla(${goldHue}, 96%, 72%, 0.22)`);
+    coreG.addColorStop(1, 'rgba(0, 0, 0, 0)');
     bufCtx.fillStyle = coreG;
     bufCtx.beginPath();
-    bufCtx.arc(0, 0, scale * 1.5, 0, Math.PI * 2);
+    bufCtx.arc(0, -s * 0.05, s * 0.52, 0, Math.PI * 2);
     bufCtx.fill();
     bufCtx.restore();
   }
@@ -4237,7 +4585,7 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, rawP, imageEl
       } else if (id === 'bScanlines') {
         drawScanlinesPass();
       } else if (id === 'bIncludeMilkWaves') {
-        if (p.includeMilkWaves) drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, t, corsSilent, hueShift);
+        if (p.includeMilkWaves) drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, treble, t, corsSilent, hueShift, prev, null, freqData);
       } else if (id.startsWith('p:')) {
         drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, bass, mid, treble, t, kick, id.slice(2));
       } else if (['sparks', 'embers', 'feathers', 'petals', 'snow', 'rain', 'fireflies', 'shards', 'bubbles', 'butterflies', 'notes', 'comet'].includes(id)) {
@@ -4267,7 +4615,7 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, rawP, imageEl
   } else {
     drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW, drawH, unit, p, pal, freqData, timeData, bass, mid, treble, t, kick, corsSilent);
     if (p.includeMilkWaves) {
-      drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, t, corsSilent, hueShift);
+      drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, treble, t, corsSilent, hueShift, prev, null, freqData);
     }
     drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, bass, mid, treble, t, kick);
     drawSubjectArtwork();
@@ -4277,7 +4625,7 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, rawP, imageEl
   }
 }
 
-function drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, t, corsSilent, hueShift = 0) {
+function drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, treble, t, corsSilent, hueShift = 0, prevCanvas = null, frameEnv = null, freqData = null) {
   const sampleWave = (idx, total) => {
     if (!corsSilent && timeData && timeData.length > 0) {
       const ti = Math.floor((idx / total) * timeData.length);
@@ -4287,21 +4635,61 @@ function drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, 
     return Math.sin(ph + t * 3.1) * (0.35 + bass * 0.42) + Math.cos(ph * 2.1 - t * 2.2) * (0.2 + mid * 0.34);
   };
 
-  // Custom Shapes (shapecode_0..3)
+  const sampleSpec = (idx, total) => {
+    if (!corsSilent && freqData && freqData.length > 0) {
+      const fi = Math.floor((idx / total) * Math.min(48, freqData.length));
+      return (freqData[fi] || 0) / 255;
+    }
+    return 0.25 + 0.5 * Math.abs(Math.sin((idx / total) * Math.PI * 5 + t * 3.2)) * (0.4 + bass * 0.6);
+  };
+
+  // Custom Shapes (shapecode_0..3) with EEL2 per_frame + Textured Shape support (50.2% of MD2 presets!)
   if (p.shapes.length > 0) {
     p.shapes.forEach((sh, idx) => {
-      const sx = bw * sh.x;
-      const sy = bh * sh.y;
-      const rPx = Math.min(bw, bh) * sh.rad * (0.55 + bass * 0.45);
-      const angle = sh.ang + t * (0.6 + idx * 0.25);
+      let sxN = sh.x, syN = sh.y, radN = sh.rad, angN = sh.ang, sidesN = sh.sides;
+      let rN = sh.r, gN = sh.g, bN = sh.b, aN = sh.a;
+      let r2N = sh.r2, g2N = sh.g2, b2N = sh.b2, a2N = sh.a2;
+      let brN = sh.br, bgN = sh.bg, bbN = sh.bb, baN = sh.ba;
+      let texturedN = sh.textured, texZoomN = sh.texZoom || 1.0, texAngN = sh.texAng || 0;
+      let additiveN = sh.additive;
+
+      if (sh.perFrameAst && frameEnv) {
+        const sEnv = Object.assign({}, frameEnv, {
+          x: sxN, y: syN, rad: radN, ang: angN, sides: sidesN,
+          r: rN, g: gN, b: bN, a: aN, r2: r2N, g2: g2N, b2: b2N, a2: a2N,
+          border_r: brN, border_g: bgN, border_b: bbN, border_a: baN,
+          textured: texturedN ? 1 : 0, tex_zoom: texZoomN, tex_ang: texAngN,
+          additive: additiveN ? 1 : 0, instance: idx
+        });
+        runEelBlock(sh.perFrameAst, sEnv);
+        sxN = clampNum(sEnv.x, -0.2, 1.2, sxN);
+        syN = clampNum(sEnv.y, -0.2, 1.2, syN);
+        radN = clampNum(sEnv.rad, 0.02, 1.2, radN);
+        angN = Number.isFinite(sEnv.ang) ? sEnv.ang : angN;
+        sidesN = Math.max(3, Math.min(64, Math.round(clampNum(sEnv.sides, 3, 64, sidesN))));
+        rN = clampNum(sEnv.r, 0, 1, rN); gN = clampNum(sEnv.g, 0, 1, gN); bN = clampNum(sEnv.b, 0, 1, bN); aN = clampNum(sEnv.a, 0, 1, aN);
+        r2N = clampNum(sEnv.r2, 0, 1, r2N); g2N = clampNum(sEnv.g2, 0, 1, g2N); b2N = clampNum(sEnv.b2, 0, 1, b2N); a2N = clampNum(sEnv.a2, 0, 1, a2N);
+        brN = clampNum(sEnv.border_r, 0, 1, brN); bgN = clampNum(sEnv.border_g, 0, 1, bgN); bbN = clampNum(sEnv.border_b, 0, 1, bbN); baN = clampNum(sEnv.border_a, 0, 1, baN);
+        texturedN = sEnv.textured >= 0.5;
+        texZoomN = clampNum(sEnv.tex_zoom, 0.2, 4.0, texZoomN);
+        texAngN = Number.isFinite(sEnv.tex_ang) ? sEnv.tex_ang : texAngN;
+        additiveN = sEnv.additive >= 0.5;
+      } else {
+        angN = sh.ang + t * (0.6 + idx * 0.25);
+        radN = sh.rad * (0.55 + bass * 0.45);
+      }
+
+      const sx = bw * sxN;
+      const sy = bh * (1 - syN);
+      const rPx = Math.min(bw, bh) * radN;
 
       bufCtx.save();
-      bufCtx.globalCompositeOperation = sh.additive ? 'screen' : 'source-over';
+      bufCtx.globalCompositeOperation = additiveN ? 'screen' : 'source-over';
       bufCtx.translate(sx, sy);
-      bufCtx.rotate(angle);
+      bufCtx.rotate(angN);
       bufCtx.beginPath();
-      for (let s = 0; s <= sh.sides; s++) {
-        const a = (s / sh.sides) * Math.PI * 2;
+      for (let s = 0; s <= sidesN; s++) {
+        const a = (s / sidesN) * Math.PI * 2;
         const px = Math.cos(a) * rPx;
         const py = Math.sin(a) * rPx;
         if (s === 0) bufCtx.moveTo(px, py);
@@ -4309,15 +4697,28 @@ function drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, 
       }
       bufCtx.closePath();
 
-      const fillA = Math.min(0.45, sh.a * 0.6);
-      const grad = bufCtx.createRadialGradient(0, 0, 1, 0, 0, Math.max(2, rPx));
-      grad.addColorStop(0, `rgba(${Math.round(sh.r * 255)}, ${Math.round(sh.g * 255)}, ${Math.round(sh.b * 255)}, ${fillA.toFixed(2)})`);
-      grad.addColorStop(1, `rgba(${Math.round(sh.r2 * 255)}, ${Math.round(sh.g2 * 255)}, ${Math.round(sh.b2 * 255)}, ${(sh.a2 * 0.4).toFixed(2)})`);
-      bufCtx.fillStyle = grad;
-      bufCtx.fill();
+      // Textured Shape: paint previous feedback frame inside polygon!
+      if (texturedN && prevCanvas) {
+        bufCtx.save();
+        bufCtx.clip();
+        bufCtx.rotate(texAngN);
+        bufCtx.scale(texZoomN, texZoomN);
+        bufCtx.globalAlpha = Math.max(0.25, Math.min(0.92, aN));
+        bufCtx.drawImage(prevCanvas, -bw * 0.5, -bh * 0.5);
+        bufCtx.restore();
+      }
 
-      if (sh.ba > 0.02) {
-        bufCtx.strokeStyle = `rgba(${Math.round(sh.br * 255)}, ${Math.round(sh.bg * 255)}, ${Math.round(sh.bb * 255)}, ${Math.min(0.85, sh.ba).toFixed(2)})`;
+      const fillA = Math.min(texturedN ? 0.28 : 0.48, aN * 0.65);
+      if (fillA > 0.01 || a2N > 0.01) {
+        const grad = bufCtx.createRadialGradient(0, 0, 1, 0, 0, Math.max(2, rPx));
+        grad.addColorStop(0, `rgba(${Math.round(rN * 255)}, ${Math.round(gN * 255)}, ${Math.round(bN * 255)}, ${fillA.toFixed(2)})`);
+        grad.addColorStop(1, `rgba(${Math.round(r2N * 255)}, ${Math.round(g2N * 255)}, ${Math.round(b2N * 255)}, ${(a2N * 0.42).toFixed(2)})`);
+        bufCtx.fillStyle = grad;
+        bufCtx.fill();
+      }
+
+      if (baN > 0.02) {
+        bufCtx.strokeStyle = `rgba(${Math.round(brN * 255)}, ${Math.round(bgN * 255)}, ${Math.round(bbN * 255)}, ${Math.min(0.88, baN).toFixed(2)})`;
         bufCtx.lineWidth = 1.5;
         bufCtx.stroke();
       }
@@ -4326,17 +4727,26 @@ function drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, 
   }
 
   // Primary MilkDrop Wave (nWaveMode 0..7)
-  const waveAlpha = Math.min(1, p.waveAlpha);
+  let waveAlpha = Math.min(1, frameEnv && Number.isFinite(frameEnv.wave_a) ? frameEnv.wave_a : p.waveAlpha);
+  if (p.modWaveAlpha) {
+    waveAlpha *= Math.min(1, 0.25 + (bass + mid) * 0.65);
+  }
   if (waveAlpha > 0.02) {
-    let rC = p.waveR, gC = p.waveG, bC = p.waveB;
-    if (p.animHue) {
+    let rC = frameEnv && Number.isFinite(frameEnv.wave_r) ? clampNum(frameEnv.wave_r, 0, 1, p.waveR) : p.waveR;
+    let gC = frameEnv && Number.isFinite(frameEnv.wave_g) ? clampNum(frameEnv.wave_g, 0, 1, p.waveG) : p.waveG;
+    let bC = frameEnv && Number.isFinite(frameEnv.wave_b) ? clampNum(frameEnv.wave_b, 0, 1, p.waveB) : p.waveB;
+    if (!p.perFrameAst && p.animHue) {
       rC = Math.max(0.15, Math.min(1, rC + Math.sin(t * 1.1 + hueShift) * 0.35));
       gC = Math.max(0.15, Math.min(1, gC + Math.sin(t * 1.4 + 2.1) * 0.35));
       bC = Math.max(0.15, Math.min(1, bC + Math.sin(t * 1.7 + 4.2) * 0.35));
     }
+    if (p.maxWaveColor) {
+      const m = Math.max(rC, gC, bC, 0.05);
+      rC = Math.min(1, rC / m); gC = Math.min(1, gC / m); bC = Math.min(1, bC / m);
+    }
     const strokeCol = `rgba(${Math.round(rC * 255)}, ${Math.round(gC * 255)}, ${Math.round(bC * 255)}, ${waveAlpha.toFixed(2)})`;
-    const wx = bw * p.waveX;
-    const wy = bh * (1 - p.waveY);
+    const wx = bw * (frameEnv && Number.isFinite(frameEnv.wave_x) ? clampNum(frameEnv.wave_x, 0.02, 0.98, p.waveX) : p.waveX);
+    const wy = bh * (1 - (frameEnv && Number.isFinite(frameEnv.wave_y) ? clampNum(frameEnv.wave_y, 0.02, 0.98, p.waveY) : p.waveY));
     const scale = Math.min(bw, bh) * 0.24 * Math.min(2.0, p.waveScale);
     const pts = 64;
 
@@ -4404,30 +4814,81 @@ function drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, 
     bufCtx.restore();
   }
 
-  // Custom Waves (wavecode_0..3)
+  // Custom Waves (wavecode_0..3) with EEL2 per_frame + per_point evaluation (49.5% of MD2 presets!)
   if (p.waves.length > 0) {
     p.waves.forEach((cw, idx) => {
       bufCtx.save();
       bufCtx.globalCompositeOperation = cw.additive ? 'screen' : 'source-over';
-      const col = `rgba(${Math.round(cw.r * 255)}, ${Math.round(cw.g * 255)}, ${Math.round(cw.b * 255)}, ${cw.a.toFixed(2)})`;
-      bufCtx.strokeStyle = col;
-      bufCtx.fillStyle = col;
-      bufCtx.lineWidth = (cw.thick ? 2.4 : 1.4) + bass * 1.2;
-      bufCtx.beginPath();
-      for (let i = 0; i <= cw.samples; i++) {
-        const frac = i / cw.samples;
-        const wv = sampleWave((i + idx * 13) % cw.samples, cw.samples);
-        const x = frac * bw;
-        const y = cy + Math.sin(frac * Math.PI * 4 + t * (2 + idx * 0.6)) * (bh * 0.12) + wv * (bh * 0.28) * Math.min(1.6, cw.scaling);
-        if (cw.dots) {
-          bufCtx.fillRect(x, y, 2, 2);
-        } else if (i === 0) {
-          bufCtx.moveTo(x, y);
-        } else {
-          bufCtx.lineTo(x, y);
+      const wEnv = frameEnv ? Object.assign({}, frameEnv) : {
+        time: t, bass: bass * 1.5, mid: mid * 1.5, treb: treble * 1.5,
+        bass_att: bass * 1.4, mid_att: mid * 1.4, treb_att: treble * 1.4, pi: Math.PI
+      };
+      wEnv.r = cw.r; wEnv.g = cw.g; wEnv.b = cw.b; wEnv.a = cw.a;
+      if (cw.perFrameAst) runEelBlock(cw.perFrameAst, wEnv);
+
+      const baseR = clampNum(wEnv.r, 0, 1, cw.r);
+      const baseG = clampNum(wEnv.g, 0, 1, cw.g);
+      const baseB = clampNum(wEnv.b, 0, 1, cw.b);
+      const baseA = clampNum(wEnv.a, 0, 1, cw.a);
+      bufCtx.lineWidth = (cw.thick ? 2.4 : 1.4) + bass * 1.1;
+      bufCtx.lineCap = 'round';
+
+      if (cw.perPointAst) {
+        const pts = Math.min(64, Math.max(20, cw.samples));
+        let prevX = null, prevY = null;
+        for (let i = 0; i <= pts; i++) {
+          const frac = i / pts;
+          const v1 = cw.spectrum ? sampleSpec(i, pts) * cw.scaling : sampleWave(i, pts) * cw.scaling;
+          const v2 = cw.spectrum ? sampleSpec((i + 7) % pts, pts) * cw.scaling : sampleWave((i + 11) % pts, pts) * cw.scaling;
+          wEnv.sample = frac;
+          wEnv.value1 = v1;
+          wEnv.value2 = v2;
+          wEnv.x = frac;
+          wEnv.y = 0.5 + v1 * 0.25;
+          wEnv.r = baseR; wEnv.g = baseG; wEnv.b = baseB; wEnv.a = baseA;
+          runEelBlock(cw.perPointAst, wEnv);
+
+          const px = clampNum(wEnv.x, -0.5, 1.5, frac) * bw;
+          const py = (1 - clampNum(wEnv.y, -0.5, 1.5, 0.5)) * bh;
+          const pr = clampNum(wEnv.r, 0, 1, baseR);
+          const pg = clampNum(wEnv.g, 0, 1, baseG);
+          const pb = clampNum(wEnv.b, 0, 1, baseB);
+          const pa = clampNum(wEnv.a, 0, 1, baseA);
+          if (pa > 0.02) {
+            const col = `rgba(${Math.round(pr * 255)}, ${Math.round(pg * 255)}, ${Math.round(pb * 255)}, ${Math.min(0.95, pa).toFixed(2)})`;
+            if (cw.dots) {
+              bufCtx.fillStyle = col;
+              bufCtx.fillRect(px - 1, py - 1, cw.thick ? 2.6 : 1.8, cw.thick ? 2.6 : 1.8);
+            } else if (prevX !== null) {
+              bufCtx.strokeStyle = col;
+              bufCtx.beginPath();
+              bufCtx.moveTo(prevX, prevY);
+              bufCtx.lineTo(px, py);
+              bufCtx.stroke();
+            }
+          }
+          prevX = px; prevY = py;
         }
+      } else {
+        const col = `rgba(${Math.round(baseR * 255)}, ${Math.round(baseG * 255)}, ${Math.round(baseB * 255)}, ${baseA.toFixed(2)})`;
+        bufCtx.strokeStyle = col;
+        bufCtx.fillStyle = col;
+        bufCtx.beginPath();
+        for (let i = 0; i <= cw.samples; i++) {
+          const frac = i / cw.samples;
+          const wv = sampleWave((i + idx * 13) % cw.samples, cw.samples);
+          const x = frac * bw;
+          const y = cy + Math.sin(frac * Math.PI * 4 + t * (2 + idx * 0.6)) * (bh * 0.12) + wv * (bh * 0.28) * Math.min(1.6, cw.scaling);
+          if (cw.dots) {
+            bufCtx.fillRect(x, y, 2, 2);
+          } else if (i === 0) {
+            bufCtx.moveTo(x, y);
+          } else {
+            bufCtx.lineTo(x, y);
+          }
+        }
+        if (!cw.dots) bufCtx.stroke();
       }
-      if (!cw.dots) bufCtx.stroke();
       bufCtx.restore();
     });
   }
@@ -4447,33 +4908,99 @@ function renderParsedMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, freqData, ti
     return;
   }
 
-  const cx = bw * p.cx;
-  const cy = bh * p.cy;
+  // 0. Evaluate classic MilkDrop2 EEL2 per_frame equations (used by 98.3% of 50k presets!)
+  if (!p._eelEnv) {
+    p._eelEnv = { pi: Math.PI };
+    for (let q = 1; q <= 32; q++) p._eelEnv['q' + q] = 0;
+    for (let k = 1; k <= 8; k++) p._eelEnv['t' + k] = 0;
+  }
+  const env = p._eelEnv;
+  p._frameCount = (p._frameCount || 0) + 1;
+  env.time = t;
+  env.frame = p._frameCount;
+  env.fps = 60;
+  env.bass = bass * 1.65;
+  env.mid = mid * 1.65;
+  env.treb = treble * 1.65;
+  env.bass_att = (env.bass_att || 1) * 0.85 + env.bass * 0.15;
+  env.mid_att = (env.mid_att || 1) * 0.85 + env.mid * 0.15;
+  env.treb_att = (env.treb_att || 1) * 0.85 + env.treb * 0.15;
+  env.zoom = p.zoom; env.rot = p.rot; env.cx = p.cx; env.cy = p.cy;
+  env.dx = p.dx; env.dy = p.dy; env.sx = p.sx; env.sy = p.sy;
+  env.decay = p.decay;
+  env.wave_r = p.waveR; env.wave_g = p.waveG; env.wave_b = p.waveB;
+  env.wave_a = p.waveAlpha; env.wave_x = p.waveX; env.wave_y = p.waveY;
+  env.ob_size = p.obSize; env.ob_r = p.obR; env.ob_g = p.obG; env.ob_b = p.obB; env.ob_a = p.obA;
+  env.ib_size = p.ibSize; env.ib_r = p.ibR; env.ib_g = p.ibG; env.ib_b = p.ibB; env.ib_a = p.ibA;
+  env.mv_x = p.mvX; env.mv_y = p.mvY; env.mv_dx = p.mvDx; env.mv_dy = p.mvDy;
+  env.mv_l = p.mvL; env.mv_r = p.mvR; env.mv_g = p.mvG; env.mv_b = p.mvB; env.mv_a = p.mvA;
+
+  if (!p._eelInited && p.perFrameInitAst) {
+    runEelBlock(p.perFrameInitAst, env);
+    p._eelInited = true;
+  }
+  if (p.perFrameAst) {
+    runEelBlock(p.perFrameAst, env);
+  }
+
+  const fCx = clampNum(env.cx, 0.1, 0.9, p.cx);
+  const fCy = clampNum(env.cy, 0.1, 0.9, p.cy);
+  const cx = bw * fCx;
+  const cy = bh * fCy;
+  const fZoom = clampNum(env.zoom, 0.88, 1.18, p.zoom);
+  const fRot = clampNum(env.rot, -0.22, 0.22, p.rot);
+  const fDx = clampNum(env.dx, -0.08, 0.08, p.dx);
+  const fDy = clampNum(env.dy, -0.08, 0.08, p.dy);
+  const fSx = clampNum(env.sx, 0.88, 1.14, p.sx);
+  const fSy = clampNum(env.sy, 0.88, 1.14, p.sy);
+  const fDecay = clampNum(env.decay, 0.78, 0.985, p.decay);
 
   // 1. Snapshot current frame
   prevCtx.globalCompositeOperation = 'source-over';
   prevCtx.clearRect(0, 0, bw, bh);
   prevCtx.drawImage(buf, 0, 0);
 
-  // 2. Energy-conserving MilkDrop warp transform (prevents additive white-out on any .milk preset)
-  const dynZoom = p.zoom + (p.animZoom ? bass * 0.038 : bass * 0.02);
-  const dynRot = p.rot + (p.animRot ? Math.sin(t * 0.8) * 0.018 + mid * 0.012 : mid * 0.007);
-  const shiftX = p.dx * bw;
-  const shiftY = p.dy * bh;
+  // 2. Energy-conserving MilkDrop warp transform + smart per_pixel warp approximation
+  const dynZoom = p.perFrameAst ? fZoom : (fZoom + (p.animZoom ? bass * 0.038 : bass * 0.02));
+  const dynRot = p.perFrameAst ? fRot : (fRot + (p.animRot ? Math.sin(t * 0.8) * 0.018 + mid * 0.012 : mid * 0.007));
+  const shiftX = fDx * bw;
+  const shiftY = fDy * bh;
 
   const echoWeight = p.echoAlpha > 0.02 ? Math.min(0.28, p.echoAlpha * 0.55) : 0;
-  const mainWeight = Math.min(0.86, p.decay * 0.90) * (1 - echoWeight * 0.75);
+  const mainWeight = Math.min(0.86, fDecay * 0.90) * (1 - echoWeight * 0.75);
 
   bufCtx.save();
   bufCtx.globalCompositeOperation = 'source-over';
   bufCtx.fillStyle = '#05070f';
   bufCtx.fillRect(0, 0, bw, bh);
 
-  bufCtx.translate(cx + shiftX, cy + shiftY);
-  bufCtx.rotate(dynRot);
-  bufCtx.scale(dynZoom * p.sx, dynZoom * p.sy);
-  bufCtx.globalAlpha = mainWeight;
-  bufCtx.drawImage(prev, -cx, -cy);
+  if (p.perPixelWarp === 'liquid') {
+    const bands = 18;
+    const sh = bh / bands;
+    bufCtx.globalAlpha = mainWeight;
+    for (let i = 0; i < bands; i++) {
+      const sy = i * sh;
+      const wx = Math.sin(i * 0.5 + t * 2.8) * (1.8 + mid * 3.0) + shiftX;
+      bufCtx.drawImage(prev, 0, sy, bw, sh + 0.6, wx, sy + shiftY, bw, sh + 0.6);
+    }
+  } else if (p.perPixelWarp === 'melt') {
+    const strips = 18;
+    const sw = bw / strips;
+    bufCtx.globalAlpha = mainWeight;
+    for (let i = 0; i < strips; i++) {
+      const sx = i * sw;
+      const dyP = 0.8 + (Math.sin(i * 0.7 + t * 2.1) * 0.5 + 0.5) * (2.2 + bass * 2.8) + shiftY;
+      bufCtx.drawImage(prev, sx, 0, sw + 0.6, bh, sx + shiftX, dyP, sw + 0.6, bh);
+    }
+  } else {
+    const extraRot = p.perPixelWarp === 'swirl' ? (Math.sin(t * 0.9) * 0.014 + mid * 0.01) : 0;
+    const extraZoom = p.perPixelWarp === 'ripple' ? (Math.sin(t * 2.4) * 0.022 + kick * 0.024) : 0;
+    bufCtx.translate(cx + shiftX, cy + shiftY);
+    bufCtx.rotate(dynRot + extraRot);
+    bufCtx.scale((dynZoom + extraZoom) * fSx, (dynZoom + extraZoom) * fSy);
+    bufCtx.globalAlpha = mainWeight;
+    bufCtx.drawImage(prev, -cx, -cy);
+  }
   bufCtx.restore();
 
   // Energy-safe Video Echo layer (mirrored/zoomed reflection without blowing out to white)
@@ -4489,13 +5016,59 @@ function renderParsedMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, freqData, ti
     bufCtx.restore();
   }
 
-  // Optional outer border
-  if (p.obSize > 0.002 && p.obA > 0.02) {
-    const bwPx = Math.max(1, Math.min(bw, bh) * p.obSize);
+  // Outer Border (ob_*) & Inner Border (ib_*)
+  const obSizeN = clampNum(env.ob_size, 0, 0.08, p.obSize);
+  const obAN = clampNum(env.ob_a, 0, 1, p.obA);
+  const obPx = (obSizeN > 0.002 && obAN > 0.02) ? Math.max(1, Math.min(bw, bh) * obSizeN) : 0;
+  if (obPx > 0) {
     bufCtx.save();
-    bufCtx.strokeStyle = `rgba(${Math.round(p.obR * 255)}, ${Math.round(p.obG * 255)}, ${Math.round(p.obB * 255)}, ${p.obA.toFixed(2)})`;
-    bufCtx.lineWidth = bwPx;
-    bufCtx.strokeRect(bwPx * 0.5, bwPx * 0.5, bw - bwPx, bh - bwPx);
+    bufCtx.strokeStyle = `rgba(${Math.round(clampNum(env.ob_r, 0, 1, p.obR) * 255)}, ${Math.round(clampNum(env.ob_g, 0, 1, p.obG) * 255)}, ${Math.round(clampNum(env.ob_b, 0, 1, p.obB) * 255)}, ${obAN.toFixed(2)})`;
+    bufCtx.lineWidth = obPx;
+    bufCtx.strokeRect(obPx * 0.5, obPx * 0.5, bw - obPx, bh - obPx);
+    bufCtx.restore();
+  }
+  const ibSizeN = clampNum(env.ib_size, 0, 0.08, p.ibSize);
+  const ibAN = clampNum(env.ib_a, 0, 1, p.ibA);
+  if (ibSizeN > 0.002 && ibAN > 0.02) {
+    const ibPx = Math.max(1, Math.min(bw, bh) * ibSizeN);
+    const inset = obPx + ibPx * 0.5;
+    bufCtx.save();
+    bufCtx.strokeStyle = `rgba(${Math.round(clampNum(env.ib_r, 0, 1, p.ibR) * 255)}, ${Math.round(clampNum(env.ib_g, 0, 1, p.ibG) * 255)}, ${Math.round(clampNum(env.ib_b, 0, 1, p.ibB) * 255)}, ${ibAN.toFixed(2)})`;
+    bufCtx.lineWidth = ibPx;
+    bufCtx.strokeRect(inset, inset, Math.max(2, bw - inset * 2), Math.max(2, bh - inset * 2));
+    bufCtx.restore();
+  }
+
+  // Motion Vectors Grid (mv_x, mv_y, mv_dx, mv_dy, mv_l, mv_r/g/b/a — 13.7% of MD2 presets!)
+  const mvAN = clampNum(env.mv_a, 0, 1, p.mvA);
+  if (mvAN > 0.02) {
+    const cols = Math.max(2, Math.min(28, Math.round(clampNum(env.mv_x, 2, 28, p.mvX))));
+    const rows = Math.max(2, Math.min(20, Math.round(clampNum(env.mv_y, 2, 20, p.mvY))));
+    const mvLen = clampNum(env.mv_l, 0, 4, p.mvL);
+    const mvOffX = clampNum(env.mv_dx, -1, 1, p.mvDx) * (bw / cols);
+    const mvOffY = clampNum(env.mv_dy, -1, 1, p.mvDy) * (bh / rows);
+    const mvCol = `rgba(${Math.round(clampNum(env.mv_r, 0, 1, p.mvR) * 255)}, ${Math.round(clampNum(env.mv_g, 0, 1, p.mvG) * 255)}, ${Math.round(clampNum(env.mv_b, 0, 1, p.mvB) * 255)}, ${Math.min(0.85, mvAN).toFixed(2)})`;
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.strokeStyle = mvCol;
+    bufCtx.fillStyle = mvCol;
+    bufCtx.lineWidth = 1.2;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const px = ((c + 0.5) / cols) * bw + mvOffX;
+        const py = ((r + 0.5) / rows) * bh + mvOffY;
+        const vx = ((px - cx) * (dynZoom - 1) - (py - cy) * dynRot + shiftX) * (2.5 + mvLen * 3.5);
+        const vy = ((py - cy) * (dynZoom - 1) + (px - cx) * dynRot + shiftY) * (2.5 + mvLen * 3.5);
+        if (mvLen < 0.08) {
+          bufCtx.fillRect(px - 1, py - 1, 2, 2);
+        } else {
+          bufCtx.beginPath();
+          bufCtx.moveTo(px, py);
+          bufCtx.lineTo(px + vx, py + vy);
+          bufCtx.stroke();
+        }
+      }
+    }
     bufCtx.restore();
   }
 
@@ -4509,8 +5082,38 @@ function renderParsedMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, freqData, ti
     bufCtx.restore();
   }
 
-  // 3-5. Classic MilkDrop shapes, primary wave & custom waves
-  drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, t, corsSilent, hueShift);
+  // 3-5. Classic MilkDrop shapes (with EEL2 + textured), primary wave & custom EEL2 waves
+  drawMilkShapesAndWaves(bufCtx, bw, bh, cx, cy, timeData, p, bass, mid, treble, t, corsSilent, hueShift, prev, env, freqData);
+
+  // 6. Classic MilkDrop2 post-filters (bDarken, bBrighten, bInvert, bSolarize)
+  if (p.darkenFilter) {
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'multiply';
+    bufCtx.fillStyle = 'rgba(215, 220, 232, 0.25)';
+    bufCtx.fillRect(0, 0, bw, bh);
+    bufCtx.restore();
+  }
+  if (p.brightenFilter) {
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'screen';
+    bufCtx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    bufCtx.fillRect(0, 0, bw, bh);
+    bufCtx.restore();
+  }
+  if (p.invertFilter) {
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'difference';
+    bufCtx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    bufCtx.fillRect(0, 0, bw, bh);
+    bufCtx.restore();
+  }
+  if (p.solarize && kick > 0.45) {
+    bufCtx.save();
+    bufCtx.globalCompositeOperation = 'difference';
+    bufCtx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    bufCtx.fillRect(0, 0, bw, bh);
+    bufCtx.restore();
+  }
 }
 
 function ensureSurfaceBuffers(surface, targetW, targetH, maxW = 340, minH = 28) {

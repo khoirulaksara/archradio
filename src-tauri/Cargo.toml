@@ -1,6 +1,6 @@
 [package]
 name = "archradio"
-version = "26.12.51"
+version = "26.12.52"
 description = "A simple application for listening to radio"
 authors = ["Khoirul Aksara"]
 license = "MIT"
