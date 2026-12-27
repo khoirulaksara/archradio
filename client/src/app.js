@@ -763,6 +763,14 @@ document.getElementById('volSlider').value = getMasterVolume();
 
 // Settings Management
 let appSettings = JSON.parse(localStorage.getItem('radioSettings') || '{"tray":true,"startup":false,"onTop":true,"normalizer":false,"sleep":0,"island":false,"islandPinned":false,"hotkeys":true}')
+// Always launch in Normal visible window (never remain stuck in Top Bar / Dynamic Island / Compact from previous session)
+if (appSettings.topbar || appSettings.island || appSettings.islandPinned) {
+  appSettings.topbar = false;
+  appSettings.island = false;
+  appSettings.islandPinned = false;
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+}
+let _lastSyncedWindowKey = null;
 if (/Mac/i.test(navigator.platform || navigator.userAgent)) {
   document.body.classList.add('macos-vibrancy');
 }
@@ -802,6 +810,7 @@ window.windowControls = {
     }
   },
   checkUpdates: async () => {
+    if (isStoreBuild || window.__isStoreBuild) return;
     if (!window.__TAURI__ || !window.__TAURI__.updater) return;
     const btn = document.getElementById("checkUpdateBtn");
     if (!btn) return;
@@ -911,11 +920,15 @@ function applySettingsState() {
       ? 'topbar'
       : (islandActive ? 'island' : (isCompact ? 'compact' : 'normal'));
 
-    window.__TAURI__.core.invoke('set_window_mode', {
-      mode: activeMode,
-      islandExpanded: !!settings.islandPinned,
-      userAot: !!settings.onTop
-    }).catch(console.error);
+    const windowKey = `${activeMode}|${!!settings.islandPinned}|${!!settings.onTop}`;
+    if (windowKey !== _lastSyncedWindowKey) {
+      _lastSyncedWindowKey = windowKey;
+      window.__TAURI__.core.invoke('set_window_mode', {
+        mode: activeMode,
+        islandExpanded: !!settings.islandPinned,
+        userAot: !!settings.onTop
+      }).catch(console.error);
+    }
   }
 }
 
@@ -1047,10 +1060,12 @@ async function showUpdateModal(update, isPortable = false) {
   document.getElementById("updateModalBackdrop").classList.add("active");
 }
 
+let isStoreBuild = false;
 let hasAvailableUpdate = false;
 let availableUpdateVersion = null;
 
 function setUpdateAvailableState(available, version = null) {
+  if (isStoreBuild) available = false;
   hasAvailableUpdate = !!available;
   availableUpdateVersion = available ? (version || null) : null;
 
@@ -1071,7 +1086,30 @@ function setUpdateAvailableState(available, version = null) {
   }
 }
 
+async function initUpdateChannel() {
+  if (window.__TAURI__ && window.__TAURI__.core) {
+    try {
+      isStoreBuild = !!(await window.__TAURI__.core.invoke('is_store_build'));
+    } catch (e) {
+      isStoreBuild = false;
+    }
+  }
+  window.__isStoreBuild = isStoreBuild;
+
+  if (isStoreBuild) {
+    setUpdateAvailableState(false, null);
+    const btn = document.getElementById("checkUpdateBtn");
+    if (btn) {
+      btn.innerText = "Managed by Microsoft Store";
+      btn.disabled = true;
+      btn.style.opacity = "0.75";
+      btn.style.cursor = "default";
+    }
+  }
+}
+
 async function checkUpdatesSilently() {
+  if (isStoreBuild || window.__isStoreBuild) return;
   if (!window.__TAURI__ || !window.__TAURI__.updater) return;
   try {
     const update = await window.__TAURI__.updater.check();
@@ -1190,8 +1228,10 @@ async function toggleCompactMode(enabled) {
   
   // Call the native Rust window management atomically
   try {
+    const nextMode = enabled ? 'compact' : 'normal';
+    _lastSyncedWindowKey = `${nextMode}|false|${!!appSettings.onTop}`;
     await window.__TAURI__.core.invoke('set_window_mode', {
-      mode: enabled ? 'compact' : 'normal',
+      mode: nextMode,
       islandExpanded: false
     });
   } catch (err) {
@@ -2542,9 +2582,13 @@ setTimeout(() => {
 restoreLastPlayed();
 startVisualizer();
 
-// Init Updater - check silently on startup
-setTimeout(() => {
+// Detect distribution channel (Website vs Microsoft Store) immediately
+initUpdateChannel();
+
+// Init Updater - check silently on startup (skipped automatically on Store builds)
+setTimeout(async () => {
   updateAppVersion();
+  await initUpdateChannel();
   checkUpdatesSilently();
 }, 5000);
 

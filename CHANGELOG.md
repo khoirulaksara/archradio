@@ -2,6 +2,11 @@
 
 All notable changes to **Arch Radio** are documented here.
 
+## v26.12.53 (2026-12-28)
+- **Dual-Channel Distribution (Website + Microsoft Store MSIX)**: Added Cargo `--features store` build channel and Win32 runtime MSIX identity detection (`GetCurrentPackageFullName`). Website/GitHub builds keep direct GitHub auto-updates, while Microsoft Store builds disable self-updating and show `Managed by Microsoft Store` in About.
+- **Microsoft Store Packaging & Docs**: Added `store/AppxManifest.xml` and `store/build-msix.ps1` (pre-configured for `StudioSeratus.ArchRadio`), automated `.msix` artifact generation in GitHub Actions, added Privacy Policy (`docs/privacy.html`), and added Microsoft Store download links (`9NRKJW9Z9RDV`) to `docs/index.html`.
+- **Window & Startup Stability Fixes**: Prevented Normal window from snapping back to center when changing Settings (Output Device, Sleep Timer, Normalizer, Auto-Play, Hotkeys), ensured reopening the app always restores a visible Normal window even if previously quit while minimized to tray, and added left-click tray restore.
+
 ## v26.12.52 (2026-12-27)
 - **Classic MilkDrop2 EEL2 Support (Safe Mini-EEL2 Engine)**: Added zero-`eval` AST compiler & evaluator for `per_frame_init_`, `per_frame_`, `shape_N_per_frame`, `wave_N_per_frame`, and `wave_N_per_point` equations (`sin`, `cos`, `abs`, `pow`, `if`, `above`, `below`, `bass`, `mid`, `treb`, `time`, `q1..q32`, `t1..t8`), verified crash-free across classic MilkDrop2 preset packs.
 - **Classic MilkDrop2 Visual Features**: Added Textured Shapes (`shapecode_N_textured=1`), Inner Border (`ib_*`), Motion Vectors grid (`mv_*`), `bDarken`, `bBrighten`, `bInvert`, `bModWaveAlphaByVolume`, `bMaximizeWaveColor`, and automatic `per_pixel` warp archetype detection (`swirl`/`liquid`/`ripple`/`melt`).

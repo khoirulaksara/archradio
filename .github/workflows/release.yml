@@ -166,6 +166,17 @@ jobs:
 
           $meta | Set-Content (Join-Path $stageDir "meta-windows-x86_64.json")
 
+      - name: Build & Stage Microsoft Store MSIX (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          MS_STORE_IDENTITY_NAME: ${{ vars.MS_STORE_IDENTITY_NAME }}
+          MS_STORE_PUBLISHER: ${{ vars.MS_STORE_PUBLISHER }}
+          MS_STORE_PUBLISHER_DISPLAY: ${{ vars.MS_STORE_PUBLISHER_DISPLAY }}
+        run: |
+          pwsh -File store/build-msix.ps1 -Version $env:RELEASE_VERSION -OutDir release-staging
+
       - name: Stage macOS Artifacts
         if: runner.os == 'macOS'
         shell: bash

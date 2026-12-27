@@ -47,8 +47,11 @@ latest.json
 Arch-Radio-Portable.exe
 *.key
 *.msi
+*.msix
 *.exe
 *.bak
+store/dist/
+store/msix-staging/
 
 # Local / Independent Visualizer Addons & Raw Media
 presets/*

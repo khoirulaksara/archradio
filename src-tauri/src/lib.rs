@@ -389,14 +389,33 @@ async fn set_window_mode(
             });
         }
         _ => {
-            let app_for_tb = window.app_handle().clone();
-            let _ = window.run_on_main_thread(move || {
-                appbar::unregister_top_appbar_for(&w);
-                let (x, y, bw, bh) = compute_normal_bounds(&w, saved_pos);
-                apply_exact_bounds_on_main(&w, x, y, bw, bh, user_aot, false, 24.0);
-                schedule_bounds_verify(w, seq_counter, seq, x, y, bw, bh, user_aot, false, 24.0);
-                thumbbar::refresh(&app_for_tb);
-            });
+            // If window is already in Normal dimensions, keep its exact current position
+            // (prevents jumping to center when saving Output Device, Sleep Timer, or other settings!)
+            let already_normal = match (window.outer_size(), window.scale_factor()) {
+                (Ok(sz), Ok(sc)) => {
+                    let lh = sz.height as f64 / sc.max(0.5);
+                    let lw = sz.width as f64 / sc.max(0.5);
+                    lh >= 400.0 && lw <= 500.0
+                }
+                _ => false,
+            };
+            if already_normal {
+                save_normal_pos_if_applicable(&window, &state);
+                let _ = window.run_on_main_thread(move || {
+                    appbar::unregister_top_appbar_for(&w);
+                    let _ = w.set_skip_taskbar(false);
+                    let _ = w.set_always_on_top(user_aot);
+                });
+            } else {
+                let app_for_tb = window.app_handle().clone();
+                let _ = window.run_on_main_thread(move || {
+                    appbar::unregister_top_appbar_for(&w);
+                    let (x, y, bw, bh) = compute_normal_bounds(&w, saved_pos);
+                    apply_exact_bounds_on_main(&w, x, y, bw, bh, user_aot, false, 24.0);
+                    schedule_bounds_verify(w, seq_counter, seq, x, y, bw, bh, user_aot, false, 24.0);
+                    thumbbar::refresh(&app_for_tb);
+                });
+            }
         }
     }
 
@@ -813,8 +832,36 @@ async fn detect_ip_location() -> Result<serde_json::Value, String> {
     Ok(json)
 }
 
+#[cfg(target_os = "windows")]
+fn is_running_in_msix() -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentPackageFullName(
+            package_full_name_length: *mut u32,
+            package_full_name: *mut u16,
+        ) -> i32;
+    }
+    let mut len: u32 = 0;
+    let res = unsafe { GetCurrentPackageFullName(&mut len, std::ptr::null_mut()) };
+    // ERROR_SUCCESS (0) or ERROR_INSUFFICIENT_BUFFER (122) indicates an MSIX package identity
+    res == 0 || res == 122
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_running_in_msix() -> bool {
+    false
+}
+
+#[tauri::command]
+fn is_store_build() -> bool {
+    cfg!(feature = "store") || is_running_in_msix()
+}
+
 #[tauri::command]
 async fn is_portable() -> Result<bool, String> {
+    if is_store_build() {
+        return Ok(false);
+    }
     if let Ok(path) = std::env::current_exe() {
         if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
             return Ok(name.to_lowercase().contains("portable"));
@@ -825,6 +872,9 @@ async fn is_portable() -> Result<bool, String> {
 
 #[tauri::command]
 async fn download_portable(url: String, filename: String) -> Result<String, String> {
+    if is_store_build() {
+        return Err("Updates are managed by Microsoft Store".to_string());
+    }
     let client = reqwest::Client::new();
     let response = client.get(url).send().await.map_err(|e| e.to_string())?;
     let bytes = response.bytes().await.map_err(|e| e.to_string())?;
@@ -1028,9 +1078,11 @@ fn quit_app(app: tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "windows")]
-    set_aumid();
+    if !is_running_in_msix() {
+        set_aumid();
+    }
     
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(AppState { 
             last_normal_pos: Mutex::new(None),
             is_aot_enabled: Mutex::new(false),
@@ -1043,10 +1095,11 @@ pub fn run() {
         .manage(recorder::RecorderState::new())
 
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            let _ = app
-                .get_webview_window("main")
-                .expect("no main window")
-                .set_focus();
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
         }))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![])))
         .plugin(tauri_plugin_notification::init())
@@ -1055,8 +1108,12 @@ pub fn run() {
             tauri_plugin_window_state::Builder::default()
                 .with_denylist(&["main", "picker"])
                 .build(),
-        )
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        );
+
+    #[cfg(not(feature = "store"))]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+
+    builder
         .invoke_handler(tauri::generate_handler![
             fetch_metadata, 
             update_tray_tooltip, 
@@ -1081,6 +1138,7 @@ pub fn run() {
             get_indonesia_stations,
             get_cities,
             detect_ip_location,
+            is_store_build,
             is_portable,
             download_portable,
             smtc::update_smtc_metadata,
@@ -1216,9 +1274,24 @@ pub fn run() {
             let _tray = TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
+                .on_tray_icon_event(|tray, event| {
+                    if let tauri::tray::TrayIconEvent::Click {
+                        button: tauri::tray::MouseButton::Left,
+                        button_state: tauri::tray::MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        if let Some(window) = tray.app_handle().get_webview_window("main") {
+                            let _ = window.unminimize();
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                })
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "quit" => graceful_quit(app),
                     "show" => if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.unminimize();
                         let _ = window.show();
                         let _ = window.set_focus();
                     },
@@ -1245,21 +1318,24 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             smtc::init_smtc(app.handle().clone());
 
-            // FIX: Pastikan jendela selalu Frameless (tanpa bar ganda & tanpa shadow kotak) setiap startup
+            // FIX: Always open visible in Normal frameless window on fresh startup (never stay hidden in tray)
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_decorations(false);
                 let _ = window.set_shadow(false);
-                
+                let _ = window.set_skip_taskbar(false);
+                let _ = window.set_resizable(false);
+
                 let size = window.outer_size().unwrap_or_default();
                 let scale = window.scale_factor().unwrap_or(1.0);
-                let logical_h = size.height as f64 / scale;
+                let logical_h = size.height as f64 / scale.max(0.5);
                 if logical_h < 400.0 {
                     let _ = window.set_size(tauri::LogicalSize::new(340.0, 580.0));
                     let _ = window.set_always_on_top(false);
-                    let _ = window.set_skip_taskbar(false);
-                    let _ = window.set_resizable(false);
                     let _ = window.center();
                 }
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
                 apply_native_glass(&window, 24.0);
                 thumbbar::init(app.handle());
             }
