@@ -772,7 +772,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           <span id="heroDownloadLabel">Download</span>
         </a>
-        <a href="https://apps.microsoft.com/detail/9NRKJW9Z9RDV" target="_blank" rel="noopener" class="btn-secondary glass">
+        <a id="heroStoreBtn" href="https://apps.microsoft.com/detail/9NRKJW9Z9RDV" target="_blank" rel="noopener" class="btn-secondary glass">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 3h9.2v9.2H2V3zm10.8 0H22v9.2h-9.2V3zM2 13.8h9.2V23H2v-9.2zm10.8 0H22V23h-9.2v-9.2z"/></svg>
           <span>Microsoft Store</span>
         </a>
@@ -938,7 +938,7 @@
           </div>
         </div>
 
-        <div class="dl-card glass">
+        <div class="dl-card glass" id="dlCardMac">
           <div class="dl-card-head">
             <h3>macOS</h3>
             <span class="dl-tag">macOS 10.15+</span>
@@ -1015,9 +1015,16 @@
       const isWin = /Win/i.test(navigator.userAgent);
       const heroBtn = document.getElementById('heroDownloadBtn');
       const heroLabel = document.getElementById('heroDownloadLabel');
+      const heroStoreBtn = document.getElementById('heroStoreBtn');
+      const dlCardMac = document.getElementById('dlCardMac');
 
-      if (isMac) heroLabel.textContent = 'Download for macOS';
-      else if (isWin) heroLabel.textContent = 'Download for Windows';
+      if (!isWin && heroStoreBtn) heroStoreBtn.style.display = 'none';
+      if (isMac) {
+        heroLabel.textContent = 'Download for macOS';
+        if (dlCardMac) dlCardMac.style.order = '-1';
+      } else if (isWin) {
+        heroLabel.textContent = 'Download for Windows';
+      }
 
       try {
         const res = await fetch('https://api.github.com/repos/khoirulaksara/archradio/releases/latest');
