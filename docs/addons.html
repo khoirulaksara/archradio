@@ -518,7 +518,7 @@
         <a href="index.html" class="brand">
           <img src="icon.png" alt="Arch Radio" />
           <span>Arch Radio</span>
-          <span class="version-pill">v26.12.52</span>
+          <span class="version-pill" id="navVersion">v26.12.55</span>
         </a>
         <div class="nav-links">
           <a href="index.html#screens" class="nav-link hide-sm">Screens</a>
@@ -1824,6 +1824,23 @@
 
       applyTemplate('80s Outrun Synthwave');
       requestAnimationFrame(renderLoop);
+
+      // Auto-sync version pill with latest GitHub Release (matches index.html)
+      (async function hydrateNavVersion() {
+        const el = document.getElementById('navVersion');
+        if (!el) return;
+        try {
+          const cached = sessionStorage.getItem('archradio_latest_tag');
+          if (cached) el.textContent = cached;
+          const res = await fetch('https://api.github.com/repos/khoirulaksara/archradio/releases/latest');
+          if (!res.ok) return;
+          const rel = await res.json();
+          if (rel && rel.tag_name) {
+            el.textContent = rel.tag_name;
+            sessionStorage.setItem('archradio_latest_tag', rel.tag_name);
+          }
+        } catch {}
+      })();
     })();
   </script>
 </body>
