@@ -13,13 +13,47 @@ let hls = null
 let isPlaying = false
 let connectionTimeout = null;
 
-// Audio Normalizer & Smooth Fade Nodes
+// Audio Normalizer, 10-Band EQ & Smooth Fade Nodes
 let audioCtx = null;
 let source = null;
+let eqFilters = [];
 let compressor = null;
 let analyser = null;
 let fadeGain = null;
 let masterGain = null;
+
+const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const EQ_LABELS = ['32', '64', '125', '250', '500', '1K', '2K', '4K', '8K', '16K'];
+const EQ_PRESETS = {
+  flat:       { label: 'Flat',         gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  radio:      { label: 'Radio / Vocal', gains: [-1, 0, 1.5, 2.5, 3, 2.5, 1.5, 0.5, 0, -1] },
+  bass:       { label: 'Bass Boost',   gains: [6, 5, 3.5, 1.5, 0, 0, 0, 0.5, 1, 1] },
+  pop:        { label: 'Pop',          gains: [-1.5, 1, 3, 3.5, 1.5, -0.5, -1, 1, 2.5, 3] },
+  rock:       { label: 'Rock',         gains: [4.5, 3, 1.5, -1, -1.5, 0.5, 2.5, 3.5, 4, 3.5] },
+  jazz:       { label: 'Jazz',         gains: [2.5, 2, 1, 2, -1.5, -1.5, 0, 1.5, 2.5, 3] },
+  acoustic:   { label: 'Acoustic',     gains: [3, 2.5, 1, 1, 1.5, 1.5, 2, 2.5, 2, 1.5] },
+  electronic: { label: 'Electronic',   gains: [5, 4, 1.5, 0, -1.5, 1.5, 1, 2, 4, 4.5] },
+  loudness:   { label: 'Loudness',     gains: [5, 3.5, 1, -1, -1.5, -1, 0, 1.5, 3.5, 4.5] },
+  treble:     { label: 'Treble',       gains: [-1, -1, 0, 0, 0.5, 1.5, 3, 4.5, 5.5, 6] }
+};
+
+let eqState = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('radioEQ') || 'null');
+    if (saved && Array.isArray(saved.gains) && saved.gains.length === 10) {
+      return {
+        enabled: !!saved.enabled,
+        preset: typeof saved.preset === 'string' ? saved.preset : 'flat',
+        gains: saved.gains.map((v) => Math.max(-12, Math.min(12, Number(v) || 0)))
+      };
+    }
+  } catch {}
+  return { enabled: false, preset: 'flat', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+})();
+
+function saveEQState() {
+  try { localStorage.setItem('radioEQ', JSON.stringify(eqState)); } catch {}
+}
 const _savedVol = localStorage.getItem('radioVolume');
 let currentVolume = _savedVol !== null ? Math.max(0, Math.min(1, parseFloat(_savedVol))) : 1;
 function getMasterVolume() {
@@ -37,6 +71,14 @@ function initAudioGraph() {
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     source = audioCtx.createMediaElementSource(audio);
+    eqFilters = EQ_FREQS.map((freq, idx) => {
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = idx === 0 ? 'lowshelf' : (idx === EQ_FREQS.length - 1 ? 'highshelf' : 'peaking');
+      filter.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      filter.Q.setValueAtTime(1.4, audioCtx.currentTime);
+      filter.gain.setValueAtTime(eqState.enabled ? eqState.gains[idx] : 0, audioCtx.currentTime);
+      return filter;
+    });
     compressor = audioCtx.createDynamicsCompressor();
     fadeGain = audioCtx.createGain();
     fadeGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
@@ -90,33 +132,180 @@ function fadeAudioOut(durationSec = 0.18) {
   }
 }
 
+function applyEQGainsToAudio() {
+  if (!audioCtx || !eqFilters.length) return;
+  const now = audioCtx.currentTime;
+  for (let i = 0; i < eqFilters.length; i++) {
+    const targetGain = eqState.enabled ? (eqState.gains[i] || 0) : 0;
+    try {
+      eqFilters[i].gain.setTargetAtTime(targetGain, now, 0.015);
+    } catch {
+      eqFilters[i].gain.value = targetGain;
+    }
+  }
+}
+
 function updateNormalizerState() {
   if (!audioCtx || !source || !compressor || !fadeGain || !masterGain) return;
   
   try {
     source.disconnect();
+    eqFilters.forEach((f) => { try { f.disconnect(); } catch {} });
     analyser.disconnect();
     compressor.disconnect();
     fadeGain.disconnect();
     masterGain.disconnect();
-    
+
+    let head = source;
+    if (eqFilters.length === 10) {
+      for (let i = 0; i < eqFilters.length; i++) {
+        head.connect(eqFilters[i]);
+        head = eqFilters[i];
+      }
+    }
+    head.connect(analyser);
     if (appSettings.normalizer) {
-      // Route: Source -> Analyser (pre-fader) -> Compressor -> FadeGain -> MasterGain -> Destination
-      source.connect(analyser);
       analyser.connect(compressor);
       compressor.connect(fadeGain);
-      fadeGain.connect(masterGain);
-      masterGain.connect(audioCtx.destination);
     } else {
-      // Route: Source -> Analyser (pre-fader) -> FadeGain -> MasterGain -> Destination
-      source.connect(analyser);
       analyser.connect(fadeGain);
-      fadeGain.connect(masterGain);
-      masterGain.connect(audioCtx.destination);
     }
+    fadeGain.connect(masterGain);
+    masterGain.connect(audioCtx.destination);
+    applyEQGainsToAudio();
   } catch(err) {
-    console.warn("Failed to update normalizer state:", err);
+    console.warn("Failed to update audio graph:", err);
   }
+}
+
+function renderEQCurveSVG() {
+  const pathEl = document.getElementById('eqCurvePath');
+  const fillEl = document.getElementById('eqCurveFill');
+  if (!pathEl || !fillEl) return;
+
+  const w = 260;
+  const h = 76;
+  const padX = 10;
+  const stepX = (w - padX * 2) / 9;
+  const pts = eqState.gains.map((db, i) => {
+    const x = padX + i * stepX;
+    const norm = (12 - (eqState.enabled ? db : 0)) / 24;
+    const y = 6 + norm * (h - 12);
+    return [x, y];
+  });
+
+  let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[i + 1];
+    const mx = ((x0 + x1) / 2).toFixed(1);
+    d += ` C ${mx} ${y0.toFixed(1)}, ${mx} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+  pathEl.setAttribute('d', d);
+  fillEl.setAttribute('d', `${d} L ${pts[pts.length - 1][0].toFixed(1)} ${h} L ${pts[0][0].toFixed(1)} ${h} Z`);
+}
+
+function initEQUI() {
+  const bandsEl = document.getElementById('eqBands');
+  if (!bandsEl) return;
+  if (!bandsEl.dataset.built) {
+    bandsEl.dataset.built = '1';
+    bandsEl.innerHTML = EQ_LABELS.map((lbl, idx) => `
+      <div class="eq-band">
+        <span class="eq-val" id="eqVal${idx}">0</span>
+        <div class="eq-slider-wrap">
+          <input type="range" class="eq-slider" id="eqBand${idx}" min="-12" max="12" step="0.5" value="0"
+            aria-label="${lbl} Hz band" oninput="onEQBandInput(${idx}, this.value)">
+        </div>
+        <span class="eq-freq">${lbl}</span>
+      </div>
+    `).join('');
+  }
+  syncEQUI();
+}
+
+function syncEQUI() {
+  const toggle = document.getElementById('settingEqEnabled');
+  if (toggle) toggle.checked = !!eqState.enabled;
+
+  const panel = document.getElementById('eqPanel');
+  if (panel) panel.classList.toggle('collapsed', !eqState.enabled);
+
+  const presetLabel = eqState.preset === 'custom'
+    ? 'Custom'
+    : (EQ_PRESETS[eqState.preset]?.label || 'Flat');
+
+  const desc = document.getElementById('eqStatusDesc');
+  if (desc) desc.innerText = eqState.enabled ? `${presetLabel} · 10-band` : 'Off';
+
+  const selLbl = document.getElementById('selectedEqPresetLabel');
+  if (selLbl) selLbl.innerText = presetLabel;
+
+  for (let i = 0; i < 10; i++) {
+    const val = eqState.gains[i] || 0;
+    const slider = document.getElementById(`eqBand${i}`);
+    const valEl = document.getElementById(`eqVal${i}`);
+    if (slider) slider.value = String(val);
+    if (valEl) valEl.innerText = val > 0 ? `+${val % 1 === 0 ? val : val.toFixed(1)}` : `${val % 1 === 0 ? val : val.toFixed(1)}`;
+  }
+
+  document.querySelectorAll('#eqPresetOptions .option').forEach((opt) => {
+    opt.classList.toggle('active', opt.dataset.preset === eqState.preset);
+  });
+
+  renderEQCurveSVG();
+}
+
+function toggleEQEnabled(checked) {
+  eqState.enabled = !!checked;
+  saveEQState();
+  applyEQGainsToAudio();
+  syncEQUI();
+}
+
+function toggleEqPresetDropdown(event) {
+  if (event) event.stopPropagation();
+  const options = document.getElementById('eqPresetOptions');
+  if (!options) return;
+  const sleepOptions = document.getElementById('sleepOptions');
+  if (sleepOptions) sleepOptions.classList.remove('show');
+  const audioOptions = document.getElementById('audioOutputOptions');
+  if (audioOptions) audioOptions.classList.remove('show');
+  const cityOptions = document.getElementById('cityOptions');
+  if (cityOptions) cityOptions.classList.remove('show');
+  options.classList.toggle('show');
+}
+
+function selectEqPreset(presetKey) {
+  const preset = EQ_PRESETS[presetKey];
+  if (!preset) return;
+  eqState.preset = presetKey;
+  eqState.gains = [...preset.gains];
+  if (!eqState.enabled) eqState.enabled = true;
+  saveEQState();
+  applyEQGainsToAudio();
+  syncEQUI();
+  const options = document.getElementById('eqPresetOptions');
+  if (options) options.classList.remove('show');
+}
+
+function onEQBandInput(bandIdx, rawVal) {
+  const val = Math.max(-12, Math.min(12, parseFloat(rawVal) || 0));
+  eqState.gains[bandIdx] = val;
+  eqState.preset = 'custom';
+  if (!eqState.enabled) eqState.enabled = true;
+  saveEQState();
+  applyEQGainsToAudio();
+  syncEQUI();
+}
+
+function resetEQ() {
+  eqState.preset = 'flat';
+  eqState.gains = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  saveEQState();
+  applyEQGainsToAudio();
+  syncEQUI();
+  showToast('EQ Reset');
 }
 const fallbackImage = 'public/icon-128.png'
 let fallbackBase64 = null
@@ -526,6 +715,8 @@ function toggleSleepDropdown(e) {
   if (cityOptions) cityOptions.classList.remove("show");
   const audioOptions = document.getElementById("audioOutputOptions");
   if (audioOptions) audioOptions.classList.remove("show");
+  const eqOptions = document.getElementById("eqPresetOptions");
+  if (eqOptions) eqOptions.classList.remove("show");
   
   options.classList.toggle("show");
 }
@@ -639,6 +830,8 @@ async function toggleAudioOutputDropdown(e) {
   if (sleepOptions) sleepOptions.classList.remove("show");
   const cityOptions = document.getElementById("cityOptions");
   if (cityOptions) cityOptions.classList.remove("show");
+  const eqOptions = document.getElementById("eqPresetOptions");
+  if (eqOptions) eqOptions.classList.remove("show");
 
   if (!options.classList.contains("show")) {
     await loadAudioOutputDevices();
@@ -674,11 +867,13 @@ document.addEventListener('click', () => {
   const sleepOptions = document.getElementById("sleepOptions");
   const cityOptions = document.getElementById("cityOptions");
   const audioOptions = document.getElementById("audioOutputOptions");
+  const eqOptions = document.getElementById("eqPresetOptions");
   const vizMenu = document.getElementById("vizDropdownMenu");
   const appMenu = document.getElementById("appMenuPopover");
   if (sleepOptions) sleepOptions.classList.remove("show");
   if (cityOptions) cityOptions.classList.remove("show");
   if (audioOptions) audioOptions.classList.remove("show");
+  if (eqOptions) eqOptions.classList.remove("show");
   if (vizMenu) vizMenu.classList.remove("open");
   if (appMenu) appMenu.classList.remove("open");
 });
@@ -865,11 +1060,14 @@ function applySettingsState() {
   if(document.getElementById("settingTray")) document.getElementById("settingTray").checked = settings.tray;
   if(document.getElementById("settingAOT")) document.getElementById("settingAOT").checked = settings.onTop;
   if(document.getElementById("settingNormalizer")) document.getElementById("settingNormalizer").checked = settings.normalizer;
+  if(document.getElementById("settingAutoReconnect")) document.getElementById("settingAutoReconnect").checked = settings.autoReconnect !== false;
   if(document.getElementById("settingAutoPlay")) document.getElementById("settingAutoPlay").checked = settings.autoPlay !== false;
   if(document.getElementById("settingIsland")) document.getElementById("settingIsland").checked = !!settings.island;
   if(document.getElementById("settingTopbar")) document.getElementById("settingTopbar").checked = !!settings.topbar;
   if(document.getElementById("settingHotkeys")) document.getElementById("settingHotkeys").checked = settings.hotkeys !== false;
   syncMinimizeModeUI();
+  syncStartupSetting();
+  renderTrackHistory();
 
   const hotkeysDesc = document.getElementById("hotkeysDesc");
   if (hotkeysDesc && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) {
@@ -905,6 +1103,7 @@ function applySettingsState() {
   }
 
   updateNormalizerState();
+  initEQUI();
   applyAudioOutputDevice(settings.audioOutputId || 'default');
   loadAudioOutputDevices();
 
@@ -938,6 +1137,7 @@ function updateSettings() {
     tray: document.getElementById("settingTray").checked,
     onTop: document.getElementById("settingAOT").checked,
     normalizer: document.getElementById("settingNormalizer").checked,
+    autoReconnect: document.getElementById("settingAutoReconnect") ? document.getElementById("settingAutoReconnect").checked : true,
     autoPlay: document.getElementById("settingAutoPlay") ? document.getElementById("settingAutoPlay").checked : true,
     topbar: !!appSettings.topbar,
     island: !!appSettings.island,
@@ -951,6 +1151,211 @@ function updateSettings() {
   localStorage.setItem('radioSettings', JSON.stringify(appSettings));
   applySettingsState();
   showToast("Saved");
+}
+
+// --- LAUNCH AT STARTUP ---
+async function syncStartupSetting() {
+  const el = document.getElementById("settingStartup");
+  if (!el) return;
+  if (window.__TAURI__ && window.__TAURI__.core) {
+    try {
+      const enabled = !!(await window.__TAURI__.core.invoke('get_autostart_enabled'));
+      el.checked = enabled;
+      appSettings.startup = enabled;
+      return;
+    } catch {}
+  }
+  el.checked = !!appSettings.startup;
+}
+
+async function toggleStartupSetting(enabled) {
+  const el = document.getElementById("settingStartup");
+  if (window.__TAURI__ && window.__TAURI__.core) {
+    try {
+      const actual = !!(await window.__TAURI__.core.invoke('set_autostart_enabled', { enabled: !!enabled }));
+      appSettings.startup = actual;
+      if (el) el.checked = actual;
+      localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+      showToast(actual ? "Launch at startup enabled" : "Launch at startup disabled");
+      return;
+    } catch (e) {
+      console.warn("Autostart toggle failed:", e);
+      if (el) el.checked = !!appSettings.startup;
+      showToast("Failed to update startup");
+      return;
+    }
+  }
+  appSettings.startup = !!enabled;
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+}
+
+// --- CUSTOM STREAM URL ---
+function toggleCustomStationForm() {
+  const form = document.getElementById("customStationForm");
+  const btn = document.getElementById("toggleCustomFormBtn");
+  if (!form) return;
+  const collapsed = form.classList.toggle("collapsed");
+  if (btn) btn.innerText = collapsed ? "+ Add" : "Close";
+  if (!collapsed) {
+    const nameInput = document.getElementById("customStationName");
+    if (nameInput) nameInput.focus();
+  }
+}
+
+function addCustomStation() {
+  const nameEl = document.getElementById("customStationName");
+  const urlEl = document.getElementById("customStationUrl");
+  const cityEl = document.getElementById("customStationCity");
+  if (!nameEl || !urlEl) return;
+
+  const name = nameEl.value.trim();
+  const streamUrl = urlEl.value.trim();
+  const city = (cityEl ? cityEl.value.trim() : "") || "Custom";
+
+  if (!name) {
+    showToast("Enter a station name");
+    nameEl.focus();
+    return;
+  }
+  if (!/^https?:\/\/.+/i.test(streamUrl)) {
+    showToast("URL must start with http:// or https://");
+    urlEl.focus();
+    return;
+  }
+
+  const customStation = {
+    id: `custom-${Date.now()}`,
+    name,
+    city,
+    logo: "",
+    stream: streamUrl,
+    streams: [{ url: streamUrl }],
+    isCustom: true
+  };
+
+  favorites.unshift(customStation);
+  localStorage.setItem('radioFavorites', JSON.stringify(favorites));
+  updateFavoritesCountBadge();
+
+  nameEl.value = "";
+  urlEl.value = "";
+  if (cityEl) cityEl.value = "";
+  toggleCustomStationForm();
+
+  const settingsOverlay = document.getElementById("settingsOverlay");
+  if (settingsOverlay) settingsOverlay.classList.remove("active");
+
+  if (showFavoritesOnly) {
+    load(1, false);
+  }
+  play(customStation, 0);
+  showToast(`Added "${name}"`);
+}
+
+// --- TRACK HISTORY ---
+let trackHistory = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem('radioTrackHistory') || '[]');
+    return Array.isArray(raw) ? raw.slice(0, 40) : [];
+  } catch {
+    return [];
+  }
+})();
+
+function escapeTrackHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatTrackTime(ts) {
+  if (!ts) return '';
+  const diffMin = Math.floor((Date.now() - ts) / 60000);
+  if (diffMin < 1) return 'Just now';
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const d = new Date(ts);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function recordTrackHistory(title, station) {
+  const cleanTitle = String(title || '').trim();
+  if (!cleanTitle || cleanTitle.length < 3) return;
+  const lower = cleanTitle.toLowerCase();
+  if (['now playing', 'connecting...', 'buffering...', 'stream unavailable'].includes(lower)) return;
+  const stationName = (station && station.name) ? station.name : 'Radio';
+  if (lower === stationName.trim().toLowerCase()) return;
+
+  if (trackHistory.length > 0 && trackHistory[0].title === cleanTitle && trackHistory[0].station === stationName) {
+    return;
+  }
+
+  trackHistory.unshift({
+    title: cleanTitle,
+    station: stationName,
+    ts: Date.now()
+  });
+  if (trackHistory.length > 40) trackHistory.length = 40;
+  try { localStorage.setItem('radioTrackHistory', JSON.stringify(trackHistory)); } catch {}
+  renderTrackHistory();
+}
+
+function renderTrackHistory() {
+  const list = document.getElementById("trackHistoryList");
+  const desc = document.getElementById("trackHistoryDesc");
+  if (!list || !desc) return;
+
+  if (!trackHistory.length) {
+    desc.innerText = "No tracks logged yet";
+    list.innerHTML = "";
+    return;
+  }
+
+  desc.innerText = `${trackHistory.length} recent track${trackHistory.length > 1 ? 's' : ''}`;
+  list.innerHTML = trackHistory.map((item, idx) => `
+    <div class="track-history-item">
+      <div class="track-history-info">
+        <div class="track-history-title" title="${escapeTrackHtml(item.title)}">${escapeTrackHtml(item.title)}</div>
+        <div class="track-history-sub">${escapeTrackHtml(item.station)} · ${formatTrackTime(item.ts)}</div>
+      </div>
+      <div class="track-history-actions">
+        <button class="track-act-btn" onclick="copyTrackTitle(${idx})" title="Copy title">Copy</button>
+        <button class="track-act-btn" onclick="searchTrackOnYouTube(${idx})" title="Search on YouTube">YT</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function copyTrackTitle(idx) {
+  const item = trackHistory[idx];
+  if (!item) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(item.title).then(() => showToast("Title copied")).catch(() => {});
+  }
+}
+
+async function searchTrackOnYouTube(idx) {
+  const item = trackHistory[idx];
+  if (!item) return;
+  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(item.title)}`;
+  if (window.__TAURI__ && window.__TAURI__.core) {
+    try {
+      await window.__TAURI__.core.invoke('open_external_url', { url });
+      return;
+    } catch (e) {
+      console.warn("Failed to open external URL:", e);
+    }
+  }
+  window.open(url, '_blank', 'noopener');
+}
+
+function clearTrackHistory() {
+  if (!trackHistory.length) return;
+  trackHistory = [];
+  localStorage.removeItem('radioTrackHistory');
+  renderTrackHistory();
+  showToast("Track history cleared");
 }
 
 
@@ -1146,10 +1551,11 @@ function restoreLastPlayed() {
       updatePlayerUI();
 
       // Auto-play last selected radio on launch when enabled (default ON)
-      if (appSettings.autoPlay !== false && (radio.url || radio.url_resolved)) {
+      const hasStream = !!(radio.stream || (Array.isArray(radio.streams) && radio.streams.length > 0) || radio.url || radio.url_resolved);
+      if (appSettings.autoPlay !== false && hasStream) {
         setTimeout(() => {
           if (playingRadio && playingRadio.id === radio.id && !isPlaying && audio.paused) {
-            playRadio(radio);
+            play(radio.originalRadio || radio, radio.currentStreamIndex || 0);
           }
         }, 450);
       }
@@ -1987,7 +2393,10 @@ function renderPage() {
 }
 
 async function play(indexOrRadio, streamIndex = 0) {
-  // Initialize Web Audio Graph for Normalizer
+  userPausedIntent = false;
+  cancelSmartReconnect();
+
+  // Initialize Web Audio Graph for Normalizer & EQ
   initAudioGraph();
   if (audioCtx && audioCtx.state === 'suspended') {
     audioCtx.resume();
@@ -2019,6 +2428,9 @@ async function play(indexOrRadio, streamIndex = 0) {
     index = r.indexOnPage || 0;
   }
   if (!r) return;
+  if (!playingRadio || playingRadio.id !== r.id) {
+    reconnectAttempts = 0;
+  }
   
   if (playingRadio && playingRadio.id === r.id && playingRadio.currentStreamIndex === streamIndex && isPlaying) {
     toggle();
@@ -2167,8 +2579,43 @@ function changeVolume(val) {
 }
 
 let errorTimeout = null;
+let userPausedIntent = false;
+let reconnectAttempts = 0;
+let reconnectTimer = null;
+const RECONNECT_DELAYS_MS = [2000, 4000, 8000, 12000, 20000];
+
+function cancelSmartReconnect() {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+}
+
+function scheduleSmartReconnect(reasonText = null) {
+  if (appSettings.autoReconnect === false || userPausedIntent || !playingRadio) return false;
+  if (reconnectAttempts >= RECONNECT_DELAYS_MS.length) return false;
+
+  const delayMs = RECONNECT_DELAYS_MS[reconnectAttempts];
+  reconnectAttempts++;
+  const maxAttempts = RECONNECT_DELAYS_MS.length;
+
+  const sub = document.getElementById("nowSubtitle");
+  if (sub) {
+    sub.innerText = reasonText || `Reconnecting (${reconnectAttempts}/${maxAttempts})...`;
+  }
+
+  cancelSmartReconnect();
+  const targetStation = playingRadio.originalRadio || playingRadio;
+  const targetId = playingRadio.id;
+  reconnectTimer = setTimeout(() => {
+    if (userPausedIntent || isPlaying || !playingRadio || playingRadio.id !== targetId) return;
+    console.log(`Smart Auto-Reconnect attempt ${reconnectAttempts}/${maxAttempts} for ${targetStation.name}`);
+    play(targetStation, 0);
+  }, delayMs);
+  return true;
+}
+
 function handleError(e) {
-  console.log("Play error:", e)
+  console.log("Play error:", e);
+  if (userPausedIntent) return;
   tryNextStream(); // Attempt fallback first
 }
 
@@ -2229,15 +2676,21 @@ async function resetStationStatus() {
 
 function tryNextStream() {
   if (!playingRadio || !playingRadio.streams || playingRadio.currentStreamIndex >= playingRadio.streams.length - 1) {
-    console.log("All streams failed, skipping station...");
-    isPlaying = false
+    isPlaying = false;
+    updatePlayerUI();
 
-    document.getElementById("nowSubtitle").innerText = "Stream unavailable"
-    updatePlayerUI()
+    // Try Smart Auto-Reconnect on the same station before giving up
+    if (scheduleSmartReconnect()) {
+      return;
+    }
+
+    console.log("All streams & reconnect attempts failed, skipping station...");
+    document.getElementById("nowSubtitle").innerText = "Stream unavailable";
     
     clearTimeout(errorTimeout);
     errorTimeout = setTimeout(() => {
-      if (!isPlaying) {
+      if (!isPlaying && !userPausedIntent) {
+        reconnectAttempts = 0;
         next();
       }
     }, 15000);
@@ -2313,10 +2766,16 @@ function toggle(e) {
   }
 
   if (audio.paused) {
+    userPausedIntent = false;
+    cancelSmartReconnect();
     fadeAudioIn(0.24);
     audio.play().catch(e => handleError(e))
     isPlaying = true
   } else {
+    userPausedIntent = true;
+    cancelSmartReconnect();
+    clearTimeout(errorTimeout);
+    clearTimeout(stallTimer);
     isPlaying = false;
     updatePlayerUI();
     fadeAudioOut(0.18).then(() => {
@@ -2484,6 +2943,7 @@ async function pollMetadata() {
 
       // Sync with Rust SMTC (Debounced)
       updateSMTC(meta, playingRadio.name, playingRadio.logo);
+      recordTrackHistory(meta, playingRadio);
 
     }
   } catch (e) {
@@ -2531,6 +2991,8 @@ audio.addEventListener('stalled', () => {
 
 audio.addEventListener('playing', () => {
   isPlaying = true;
+  reconnectAttempts = 0;
+  cancelSmartReconnect();
   fadeAudioIn(0.28);
   clearTimeout(connectionTimeout);
   clearTimeout(stallTimer);
@@ -2538,7 +3000,12 @@ audio.addEventListener('playing', () => {
   
   const subtitle = document.getElementById("nowSubtitle");
 
-  if (subtitle.innerText === "Connecting..." || subtitle.innerText === "Buffering...") {
+  if (
+    subtitle.innerText === "Connecting..." ||
+    subtitle.innerText === "Buffering..." ||
+    subtitle.innerText.startsWith("Reconnecting") ||
+    subtitle.innerText.startsWith("Back online")
+  ) {
     subtitle.innerText = "Now playing";
   }
   
@@ -2557,9 +3024,25 @@ audio.addEventListener('playing', () => {
 
 
 audio.addEventListener('error', () => {
+  if (userPausedIntent || !audio.src) return;
   console.error("Audio stream error");
   setStationStatus(playingRadio ? playingRadio.id : null, 0);
   handleError(new Error("Audio stream failed"));
+});
+
+window.addEventListener('online', () => {
+  if (appSettings.autoReconnect !== false && !userPausedIntent && playingRadio && !isPlaying) {
+    reconnectAttempts = 0;
+    const sub = document.getElementById("nowSubtitle");
+    if (sub) sub.innerText = "Back online — reconnecting...";
+    cancelSmartReconnect();
+    const targetStation = playingRadio.originalRadio || playingRadio;
+    reconnectTimer = setTimeout(() => {
+      if (!userPausedIntent && !isPlaying && playingRadio) {
+        play(targetStation, 0);
+      }
+    }, 1000);
+  }
 });
 
 audio.onpause = () => { 

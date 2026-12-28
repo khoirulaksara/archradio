@@ -2,6 +2,14 @@
 
 All notable changes to **Arch Radio** are documented here.
 
+## v26.12.55 (2026-12-28)
+- **10-Band Graphic Equalizer & Presets**: Added real-time Web Audio `BiquadFilterNode` 10-band EQ (`32Hz`–`16kHz`) with 10 tuned presets (`Flat`, `Radio / Vocal`, `Bass Boost`, `Pop`, `Rock`, `Jazz`, `Acoustic`, `Electronic`, `Loudness`, `Treble`), live SVG response curve, toggle, Reset, and `localStorage` persistence in Settings → Audio.
+- **Smart Auto-Reconnect**: Added automatic exponential backoff reconnection (`2s → 4s → 8s → 12s → 20s`) on stream drops plus automatic recovery on `online` network events, configurable via Settings → Audio → Auto-Reconnect.
+- **Custom Stream URL**: Added `+ Add` Custom Stream form in Settings → Data to save and play custom `.mp3`, `.aac`, or HLS (`.m3u8`) radio stations directly in Favorites.
+- **Track History**: Automatically logs up to 40 recently played tracks in Settings → Data with 1-click **Copy**, **YT** (YouTube lookup via default browser), and **Clear**.
+- **Launch at Startup**: Wired native OS autostart toggle (`get_autostart_enabled` / `set_autostart_enabled`) in Settings → Window.
+- **Window Position & Auto-Play Fixes**: Persisted last Normal window position to `normal_window_pos.json` (physical coordinates, multi-monitor aware, restored before `show()`) so the app reopens exactly where you left it; fixed Auto-Play on Launch (`radio.stream` + `play()` + `--autoplay-policy=no-user-gesture-required`).
+
 ## v26.12.53 (2026-12-28)
 - **Dual-Channel Distribution (Website + Microsoft Store MSIX)**: Added Cargo `--features store` build channel and Win32 runtime MSIX identity detection (`GetCurrentPackageFullName`). Website/GitHub builds keep direct GitHub auto-updates, while Microsoft Store builds disable self-updating and show `Managed by Microsoft Store` in About.
 - **Microsoft Store Packaging & Docs**: Added `store/AppxManifest.xml` and `store/build-msix.ps1` (pre-configured for `StudioSeratus.ArchRadio`), automated `.msix` artifact generation in GitHub Actions, added Privacy Policy (`docs/privacy.html`), and added Microsoft Store download links (`9NRKJW9Z9RDV`) to `docs/index.html`.

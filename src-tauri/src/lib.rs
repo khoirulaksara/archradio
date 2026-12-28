@@ -284,6 +284,59 @@ fn position_island_window(window: &tauri::WebviewWindow, mode: &str) {
     }
 }
 
+fn normal_pos_file_path(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_local_data_dir().ok().map(|dir| dir.join("normal_window_pos.json"))
+}
+
+fn load_persisted_normal_pos(app: &tauri::AppHandle) -> Option<tauri::PhysicalPosition<i32>> {
+    let path = normal_pos_file_path(app)?;
+    let content = std::fs::read_to_string(path).ok()?;
+    let val: serde_json::Value = serde_json::from_str(&content).ok()?;
+    let x = val.get("x")?.as_i64()? as i32;
+    let y = val.get("y")?.as_i64()? as i32;
+    if x <= -10000 || y <= -10000 {
+        return None;
+    }
+    Some(tauri::PhysicalPosition::new(x, y))
+}
+
+fn persist_normal_pos(app: &tauri::AppHandle, pos: tauri::PhysicalPosition<i32>) {
+    if pos.x <= -10000 || pos.y <= -10000 {
+        return;
+    }
+    if let Some(path) = normal_pos_file_path(app) {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let payload = serde_json::json!({ "x": pos.x, "y": pos.y });
+        let _ = std::fs::write(path, payload.to_string());
+    }
+}
+
+fn is_pos_visible_on_any_monitor(
+    window: &tauri::WebviewWindow,
+    pos: tauri::PhysicalPosition<i32>,
+) -> bool {
+    if pos.x <= -10000 || pos.y <= -10000 {
+        return false;
+    }
+    let monitors: Vec<tauri::Monitor> = match window.available_monitors() {
+        Ok(list) if !list.is_empty() => list,
+        _ => window.primary_monitor().ok().flatten().into_iter().collect(),
+    };
+    for m in monitors {
+        let wa = m.work_area();
+        let min_x = wa.position.x - 100;
+        let max_x = wa.position.x + wa.size.width as i32 - 80;
+        let min_y = wa.position.y - 20;
+        let max_y = wa.position.y + wa.size.height as i32 - 120;
+        if pos.x >= min_x && pos.x <= max_x && pos.y >= min_y && pos.y <= max_y {
+            return true;
+        }
+    }
+    false
+}
+
 fn compute_normal_bounds(
     window: &tauri::WebviewWindow,
     saved_pos: Option<tauri::PhysicalPosition<i32>>,
@@ -295,14 +348,7 @@ fn compute_normal_bounds(
         let cx = wa.position.x + ((wa.size.width as i32 - phys.width as i32) / 2);
         let cy = wa.position.y + ((wa.size.height as i32 - phys.height as i32) / 2);
         let (tx, ty) = match saved_pos {
-            Some(pos)
-                if pos.x >= wa.position.x - 100
-                    && pos.x <= wa.position.x + wa.size.width as i32 - 80
-                    && pos.y >= wa.position.y
-                    && pos.y <= wa.position.y + wa.size.height as i32 - 120 =>
-            {
-                (pos.x, pos.y)
-            }
+            Some(pos) if is_pos_visible_on_any_monitor(window, pos) => (pos.x, pos.y),
             _ => (cx, cy),
         };
         (tx, ty, phys.width, phys.height)
@@ -326,12 +372,19 @@ fn compute_compact_bounds(window: &tauri::WebviewWindow) -> (i32, i32, u32, u32)
 }
 
 fn save_normal_pos_if_applicable(window: &tauri::WebviewWindow, state: &AppState) {
+    if window.is_minimized().unwrap_or(false) {
+        return;
+    }
     if let (Ok(size), Ok(scale), Ok(pos)) = (window.outer_size(), window.scale_factor(), window.outer_position()) {
+        if pos.x <= -10000 || pos.y <= -10000 {
+            return;
+        }
         let logical_h = size.height as f64 / scale.max(0.5);
         let logical_w = size.width as f64 / scale.max(0.5);
         if logical_h >= 400.0 && logical_w <= 500.0 {
             let mut last_pos = state.last_normal_pos.lock().unwrap();
             *last_pos = Some(pos);
+            persist_normal_pos(window.app_handle(), pos);
         }
     }
 }
@@ -969,7 +1022,19 @@ fn set_global_shortcuts(app: tauri::AppHandle, enabled: bool) -> Result<(), Stri
     Ok(())
 }
 
+fn flush_saved_normal_pos(app: &tauri::AppHandle) {
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Some(window) = app.get_webview_window("main") {
+            save_normal_pos_if_applicable(&window, &state);
+        }
+        if let Some(pos) = *state.last_normal_pos.lock().unwrap() {
+            persist_normal_pos(app, pos);
+        }
+    }
+}
+
 fn graceful_quit(app: &tauri::AppHandle) {
+    flush_saved_normal_pos(app);
     hide_picker_window(app);
     appbar::unregister_top_appbar();
     let was_recording = app.state::<recorder::RecorderState>().stop_if_active();
@@ -1071,6 +1136,56 @@ async fn show_context_menu(
 }
 
 #[tauri::command]
+fn get_autostart_enabled(app: tauri::AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn set_autostart_enabled(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let mgr = app.autolaunch();
+    if enabled {
+        mgr.enable().map_err(|e| e.to_string())?;
+    } else {
+        mgr.disable().map_err(|e| e.to_string())?;
+    }
+    Ok(mgr.is_enabled().unwrap_or(enabled))
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("Only http/https URLs are allowed".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn quit_app(app: tauri::AppHandle) {
     graceful_quit(&app);
 }
@@ -1153,6 +1268,9 @@ pub fn run() {
             set_global_shortcuts,
             send_os_notification,
             show_context_menu,
+            get_autostart_enabled,
+            set_autostart_enabled,
+            open_external_url,
             quit_app
         ])
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -1318,7 +1436,8 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             smtc::init_smtc(app.handle().clone());
 
-            // FIX: Always open visible in Normal frameless window on fresh startup (never stay hidden in tray)
+            // FIX: Always open visible in Normal frameless window on fresh startup,
+            // restoring the last saved Normal window position (or centering on first run)
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_decorations(false);
                 let _ = window.set_shadow(false);
@@ -1331,13 +1450,51 @@ pub fn run() {
                 if logical_h < 400.0 {
                     let _ = window.set_size(tauri::LogicalSize::new(340.0, 580.0));
                     let _ = window.set_always_on_top(false);
+                }
+
+                let persisted_pos = load_persisted_normal_pos(app.handle());
+                if let Some(pos) = persisted_pos {
+                    *state.last_normal_pos.lock().unwrap() = Some(pos);
+                    if is_pos_visible_on_any_monitor(&window, pos) {
+                        let _ = window.set_position(pos);
+                    } else {
+                        let _ = window.center();
+                    }
+                } else {
                     let _ = window.center();
                 }
+
                 let _ = window.unminimize();
                 let _ = window.show();
                 let _ = window.set_focus();
                 apply_native_glass(&window, 24.0);
                 thumbbar::init(app.handle());
+
+                // Track Normal window position on move and persist on close/destroy
+                let app_for_main = app.handle().clone();
+                let win_for_main = window.clone();
+                window.on_window_event(move |event| match event {
+                    tauri::WindowEvent::Moved(pos) => {
+                        if pos.x <= -10000 || pos.y <= -10000 || win_for_main.is_minimized().unwrap_or(false) {
+                            return;
+                        }
+                        if let (Ok(sz), Ok(sc)) = (win_for_main.outer_size(), win_for_main.scale_factor()) {
+                            let lh = sz.height as f64 / sc.max(0.5);
+                            let lw = sz.width as f64 / sc.max(0.5);
+                            if lh >= 400.0 && lw <= 500.0 {
+                                if let Some(st) = app_for_main.try_state::<AppState>() {
+                                    *st.last_normal_pos.lock().unwrap() = Some(*pos);
+                                }
+                            }
+                        }
+                    }
+                    tauri::WindowEvent::Focused(false)
+                    | tauri::WindowEvent::CloseRequested { .. }
+                    | tauri::WindowEvent::Destroyed => {
+                        flush_saved_normal_pos(&app_for_main);
+                    }
+                    _ => {}
+                });
             }
 
             if let Some(picker) = app.get_webview_window("picker") {
@@ -1373,6 +1530,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app_handle, event| {
             if let tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. } = event {
+                flush_saved_normal_pos(app_handle);
                 appbar::unregister_top_appbar();
             }
             #[cfg(target_os = "macos")]

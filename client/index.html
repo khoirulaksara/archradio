@@ -426,6 +426,67 @@
       </label>
     </div>
 
+    <div class="setting-item">
+      <div class="setting-text">
+        <div class="setting-name">Auto-Reconnect</div>
+        <div class="setting-desc">Recover automatically if stream drops</div>
+      </div>
+      <label class="toggle-switch">
+        <input type="checkbox" id="settingAutoReconnect" checked onchange="updateSettings()">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="setting-item setting-item-col">
+      <div class="setting-row-top" style="width: 100%; display: flex; justify-content: space-between; align-items: center;">
+        <div class="setting-text">
+          <div class="setting-name">Equalizer</div>
+          <div class="setting-desc" id="eqStatusDesc">Off</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="settingEqEnabled" onchange="toggleEQEnabled(this.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="eq-panel collapsed" id="eqPanel">
+        <div class="eq-toolbar">
+          <div class="custom-dropdown" id="eqPresetDropdown" style="flex: 1;">
+            <div class="dropdown-selected" onclick="toggleEqPresetDropdown(event)">
+              <span id="selectedEqPresetLabel">Flat</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </div>
+            <div class="dropdown-options" id="eqPresetOptions">
+              <div class="option" data-preset="flat" onclick="selectEqPreset('flat')">Flat</div>
+              <div class="option" data-preset="radio" onclick="selectEqPreset('radio')">Radio / Vocal</div>
+              <div class="option" data-preset="bass" onclick="selectEqPreset('bass')">Bass Boost</div>
+              <div class="option" data-preset="pop" onclick="selectEqPreset('pop')">Pop</div>
+              <div class="option" data-preset="rock" onclick="selectEqPreset('rock')">Rock</div>
+              <div class="option" data-preset="jazz" onclick="selectEqPreset('jazz')">Jazz</div>
+              <div class="option" data-preset="acoustic" onclick="selectEqPreset('acoustic')">Acoustic</div>
+              <div class="option" data-preset="electronic" onclick="selectEqPreset('electronic')">Electronic</div>
+              <div class="option" data-preset="loudness" onclick="selectEqPreset('loudness')">Loudness</div>
+              <div class="option" data-preset="treble" onclick="selectEqPreset('treble')">Treble</div>
+            </div>
+          </div>
+          <button class="page-btn" onclick="resetEQ()" style="font-size: 11px; padding: 6px 10px;">Reset</button>
+        </div>
+        <div class="eq-stage">
+          <svg class="eq-curve-svg" viewBox="0 0 260 76" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="eqCurveGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--primary-color)" stop-opacity="0.32" />
+                <stop offset="100%" stop-color="var(--primary-color)" stop-opacity="0.02" />
+              </linearGradient>
+            </defs>
+            <line x1="0" y1="38" x2="260" y2="38" class="eq-zero-line" />
+            <path id="eqCurveFill" fill="url(#eqCurveGrad)" d="" />
+            <path id="eqCurvePath" fill="none" stroke="var(--primary-color)" stroke-width="1.8" stroke-linecap="round" d="" />
+          </svg>
+          <div class="eq-bands" id="eqBands"></div>
+        </div>
+      </div>
+    </div>
+
     <div class="setting-item setting-item-col">
       <div class="setting-row-top">
         <div class="setting-text">
@@ -521,6 +582,17 @@
 
     <div class="setting-item">
       <div class="setting-text">
+        <div class="setting-name">Launch at Startup</div>
+        <div class="setting-desc" id="startupDesc">Start when signing in</div>
+      </div>
+      <label class="toggle-switch">
+        <input type="checkbox" id="settingStartup" onchange="toggleStartupSetting(this.checked)">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="setting-item">
+      <div class="setting-text">
         <div class="setting-name">Global Hotkeys</div>
         <div class="setting-desc" id="hotkeysDesc">Ctrl+Alt+P, ←/→, R</div>
       </div>
@@ -531,6 +603,35 @@
     </div>
 
     <div class="setting-section-label">Data</div>
+
+    <div class="setting-item setting-item-col">
+      <div class="setting-row-top" style="width: 100%; display: flex; justify-content: space-between; align-items: center;">
+        <div class="setting-text">
+          <div class="setting-name">Custom Stream</div>
+          <div class="setting-desc">Add MP3, AAC, or HLS (.m3u8) URL</div>
+        </div>
+        <button class="page-btn" id="toggleCustomFormBtn" onclick="toggleCustomStationForm()" style="font-size: 11px;">+ Add</button>
+      </div>
+      <div class="custom-station-form collapsed" id="customStationForm">
+        <input type="text" id="customStationName" class="glass-input" placeholder="Station name (e.g. Lofi 24/7)" maxlength="60" />
+        <input type="url" id="customStationUrl" class="glass-input" placeholder="https://stream-url.mp3 or .m3u8" />
+        <div style="display: flex; gap: 6px;">
+          <input type="text" id="customStationCity" class="glass-input" placeholder="City / Tag (optional)" style="flex: 1;" maxlength="32" />
+          <button class="page-btn" onclick="addCustomStation()" style="font-size: 11px; white-space: nowrap; background: var(--primary-color); color: #fff; border-color: transparent;">Add &amp; Play</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="setting-item setting-item-col">
+      <div class="setting-row-top" style="width: 100%; display: flex; justify-content: space-between; align-items: center;">
+        <div class="setting-text">
+          <div class="setting-name">Track History</div>
+          <div class="setting-desc" id="trackHistoryDesc">No tracks logged yet</div>
+        </div>
+        <button class="page-btn" onclick="clearTrackHistory()" style="font-size: 11px;">Clear</button>
+      </div>
+      <div class="track-history-list" id="trackHistoryList"></div>
+    </div>
 
     <div class="setting-item">
       <div class="setting-text">
