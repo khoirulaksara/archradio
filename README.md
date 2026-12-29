@@ -2,6 +2,16 @@
 
 Desktop radio player for Indonesian stations on **Windows** and **macOS**, built with Tauri v2 and Rust.
 
+<p>
+  <a href="https://apps.microsoft.com/detail/9NRKJW9Z9RDV">
+    <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" height="44" />
+  </a>
+</p>
+
+[![Latest Release](https://img.shields.io/github/v/release/khoirulaksara/archradio?style=flat-square&color=38bdf8)](https://github.com/khoirulaksara/archradio/releases/latest)
+[![Website](https://img.shields.io/badge/website-radio.serat.us-818cf8?style=flat-square)](https://radio.serat.us)
+[![License: MIT](https://img.shields.io/badge/license-MIT-4ade80?style=flat-square)](LICENSE)
+
 ## Features
 
 - **4 Window Modes** — Switch via the themed Liquid Glass menu (`☰` / custom profile avatar) or system tray, and choose your preferred **Minimize Mode** (`Compact`, `Dynamic Island`, or `Top Bar`) in Settings:
@@ -12,13 +22,13 @@ Desktop radio player for Indonesian stations on **Windows** and **macOS**, built
 - **Radio Map & Random** — Browse cities on the Indonesia map or jump to a random online station.
 - **Stream Recorder** — Save live HTTP or HLS streams to `Music/Arch Radio`.
 - **Ambient Mixer** — Optional Rain, Vinyl, or Warm noise layer with mix slider.
-- **Audio & Visuals** — Auto-play last station on launch, volume normalizer, output device picker, Dark / Light / OLED themes, custom Profile Avatar (replaces menu icon & single-player cover), and unified 2D visualizers (`Bars`, `Vortex`, `Kaleido`, `Ribbon`, `Warp`, `Auto`) with right-click selector, custom `.milk` presets (`Music/Arch Radio/Presets`) featuring 48+ modular layers (Mandala, Butterfly, Golden Ratio, Black Hole, Retro CRT/Synthwave, Liquid Melt, Custom Text, `sImage=` artwork, and drag-and-drop `sLayerOrder=`), plus the browser-based **Add-ons Studio**.
-- **Timers & Controls** — Sleep timer, daily radio alarm, scroll-wheel volume, OS media controls (SMTC / Now Playing), and global hotkeys:
+- **Audio & Visuals** — 10-band Graphic Equalizer with 10 presets & live SVG curve, smart auto-reconnect, auto-play last station on launch, volume normalizer, output device picker, Dark / Light / OLED themes, custom Profile Avatar (replaces menu icon & single-player cover), and unified 2D visualizers (`Bars`, `Vortex`, `Kaleido`, `Ribbon`, `Warp`, `Auto`) with right-click selector, custom `.milk` presets (`Music/Arch Radio/Presets`) featuring 48+ modular layers (Mandala, Butterfly, Golden Ratio, Black Hole, Retro CRT/Synthwave, Liquid Melt, Custom Text, `sImage=` artwork, and drag-and-drop `sLayerOrder=`), plus the browser-based **Add-ons Studio**.
+- **Timers & Controls** — Sleep timer, daily radio alarm, launch at startup, scroll-wheel volume, OS media controls (SMTC / Now Playing), and global hotkeys:
   - `Ctrl+Alt+P` / `⌘+⌥+P` — Play / Pause
   - `Ctrl+Alt+←` / `⌘+⌥+←` — Previous
   - `Ctrl+Alt+→` / `⌘+⌥+→` — Next
   - `Ctrl+Alt+R` / `⌘+⌥+R` — Show / Hide
-- **Offline Cache & Backup** — Local station cache, favorites JSON export/import, and local listening stats.
+- **Custom Streams, History & Backup** — Add custom MP3/AAC/HLS (`.m3u8`) stations, track history with 1-click Copy & YouTube search, local station cache, favorites JSON export/import, and local listening stats.
 
 ## Preview
 
@@ -43,8 +53,8 @@ Desktop radio player for Indonesian stations on **Windows** and **macOS**, built
 
 ## Download
 
-Get the latest build from [Releases](https://github.com/khoirulaksara/archradio/releases/latest):
-- **Windows**: `.msi`, `-setup.exe`, or `-Portable.exe`
+- **Windows (Microsoft Store)**: [Get Arch Radio on Microsoft Store](https://apps.microsoft.com/detail/9NRKJW9Z9RDV) *(automatic Store updates)*
+- **Windows (Direct / GitHub)**: `.msi`, `-setup.exe`, or `-Portable.exe` from [Releases](https://github.com/khoirulaksara/archradio/releases/latest) *(direct GitHub auto-updates)*
 - **macOS (Apple Silicon)**: `*-macos-aarch64.dmg`
 - **macOS (Intel)**: `*-macos-x86_64.dmg`
 
