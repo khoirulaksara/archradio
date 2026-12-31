@@ -7,23 +7,27 @@
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/devicon.min.css" />
   <style>
     :root {
       color-scheme: dark;
-      --bg: #07090f;
+      --bg: #05070c;
       --fg: #f8fafc;
-      --muted: rgba(226, 232, 240, 0.65);
+      --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-2: #818cf8;
       --glass: rgba(255, 255, 255, 0.055);
       --glass-hover: rgba(255, 255, 255, 0.1);
-      --field: rgba(10, 14, 24, 0.62);
-      --border: rgba(255, 255, 255, 0.13);
-      --rim: rgba(255, 255, 255, 0.24);
+      --field: rgba(11, 16, 27, 0.72);
+      --border: rgba(255, 255, 255, 0.10);
+      --rim: rgba(255, 255, 255, 0.22);
       --teal: #2dd4bf;
       --danger: #fb7185;
       --radius: 22px;
+      --font-display: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -32,7 +36,7 @@
       height: 100%;
       background: var(--bg);
       color: var(--fg);
-      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif;
+      font-family: var(--font-body);
       font-size: 13px;
       -webkit-font-smoothing: antialiased;
       overflow: hidden;
@@ -40,9 +44,9 @@
 
     body {
       background:
-        radial-gradient(ellipse 75% 45% at 50% -10%, rgba(56, 189, 248, 0.2), transparent 65%),
-        radial-gradient(ellipse 55% 40% at 85% 25%, rgba(129, 140, 248, 0.14), transparent 60%),
-        radial-gradient(ellipse 50% 45% at 15% 75%, rgba(56, 189, 248, 0.08), transparent 65%),
+        radial-gradient(ellipse 68% 42% at 72% -4%, rgba(56, 189, 248, 0.17), transparent 64%),
+        radial-gradient(ellipse 46% 36% at 14% 24%, rgba(129, 140, 248, 0.11), transparent 62%),
+        radial-gradient(ellipse 44% 38% at 88% 72%, rgba(245, 158, 11, 0.06), transparent 62%),
         var(--bg);
     }
 
@@ -72,15 +76,15 @@
       height: 100vh;
     }
 
-    /* Identical Floating Pill Nav from docs/index.html */
+    /* Identical Floating Pill Nav matching docs/index.html (1200px) */
     nav {
-      padding: 14px 20px 0;
+      padding: 14px 24px 0;
       z-index: 100;
     }
     .nav-bar {
-      max-width: 1360px;
+      max-width: 1200px;
       margin: 0 auto;
-      height: 54px;
+      height: 56px;
       padding: 0 10px 0 16px;
       border-radius: 999px;
       display: flex;
@@ -92,37 +96,42 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      font-weight: 600;
-      font-size: 15px;
-      letter-spacing: -0.01em;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 15.5px;
+      letter-spacing: -0.02em;
     }
     .brand img {
-      width: 24px;
-      height: 24px;
-      border-radius: 7px;
-      box-shadow: 0 2px 10px rgba(56, 189, 248, 0.3);
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      box-shadow: 0 2px 12px rgba(56, 189, 248, 0.35);
     }
     .version-pill {
+      font-family: var(--font-mono);
       font-size: 11px;
       font-weight: 600;
       color: var(--accent);
-      background: rgba(56, 189, 248, 0.14);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      padding: 2px 8px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      padding: 2px 9px;
       border-radius: 999px;
     }
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
     }
     .nav-link {
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 500;
       color: var(--muted);
       padding: 7px 13px;
       border-radius: 999px;
-      transition: all 0.2s ease;
+      transition: color 0.18s ease, background 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
     .nav-link:hover {
       color: var(--fg);
@@ -136,20 +145,21 @@
     .nav-cta {
       font-size: 13px;
       font-weight: 600;
-      color: #07090f;
+      color: #05070c;
       background: #f8fafc;
-      padding: 7px 16px;
+      padding: 8px 17px;
       border-radius: 999px;
-      transition: transform 0.2s ease, opacity 0.2s ease;
+      margin-left: 4px;
+      transition: transform 0.18s ease, background 0.18s ease;
     }
-    .nav-cta:hover { transform: translateY(-1px); opacity: 0.92; }
+    .nav-cta:hover { transform: translateY(-1px); background: #e2e8f0; }
 
     /* Compact Studio Action Strip */
     .studio-bar {
-      max-width: 1400px;
+      max-width: 1248px;
       width: 100%;
       margin: 0 auto;
-      padding: 12px 20px 2px;
+      padding: 12px 24px 2px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -161,12 +171,11 @@
       gap: 10px;
     }
     .studio-heading h1 {
-      font-size: 18px;
+      font-family: var(--font-display);
+      font-size: 19px;
       font-weight: 700;
-      letter-spacing: -0.02em;
-      background: linear-gradient(180deg, #ffffff 30%, rgba(226, 232, 240, 0.72) 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      letter-spacing: -0.025em;
+      color: var(--fg);
     }
     .studio-heading span {
       font-size: 12.5px;
@@ -216,13 +225,13 @@
     button.sm { padding: 4px 11px; font-size: 11px; }
 
     .workspace {
-      max-width: 1400px;
+      max-width: 1248px;
       width: 100%;
       margin: 0 auto;
       display: grid;
       grid-template-columns: 266px minmax(340px, 1fr) 416px;
       gap: 14px;
-      padding: 10px 20px 14px;
+      padding: 10px 24px 14px;
       min-height: 0;
     }
 
@@ -521,12 +530,15 @@
           <span class="version-pill" id="navVersion">v26.12.56</span>
         </a>
         <div class="nav-links">
-          <a href="index.html#screens" class="nav-link hide-sm">Screens</a>
           <a href="index.html#features" class="nav-link hide-sm">Features</a>
+          <a href="index.html#screens" class="nav-link hide-sm">Screens</a>
+          <a href="index.html#stack" class="nav-link hide-sm">Stack</a>
           <a href="addons.html" class="nav-link active">Add-ons</a>
-          <a href="index.html#download" class="nav-link hide-sm">Download</a>
-          <a href="https://github.com/khoirulaksara/archradio" target="_blank" rel="noopener" class="nav-link hide-sm">GitHub</a>
-          <a href="index.html#download" class="nav-cta">Get App</a>
+          <a href="https://github.com/khoirulaksara/archradio" target="_blank" rel="noopener" class="nav-link hide-sm">
+            <i class="devicon-github-original" style="color:#f8fafc;" aria-hidden="true"></i>
+            <span>GitHub</span>
+          </a>
+          <a href="index.html#download" class="nav-cta">Download</a>
         </div>
       </div>
     </nav>
