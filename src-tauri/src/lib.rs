@@ -624,7 +624,7 @@ fn position_topbar_menu_window(app: &tauri::AppHandle, picker: &tauri::WebviewWi
         .unwrap_or((0, 0, 1920, 1.0));
 
     let w = (214.0 * scale).round() as u32;
-    let h = (306.0 * scale).round() as u32;
+    let h = (428.0 * scale).round() as u32;
 
     let (x, y) = if current_mode == "topbar" {
         let rx = mon_x + mon_w - w as i32 - (8.0 * scale).round() as i32;
@@ -1162,8 +1162,8 @@ fn set_autostart_enabled(app: tauri::AppHandle, enabled: bool) -> Result<bool, S
 
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
-    if !url.starts_with("https://") && !url.starts_with("http://") {
-        return Err("Only http/https URLs are allowed".to_string());
+    if !url.starts_with("https://") && !url.starts_with("http://") && !url.starts_with("ms-windows-store://pdp/") {
+        return Err("Only http/https/store URLs are allowed".to_string());
     }
     #[cfg(target_os = "windows")]
     {

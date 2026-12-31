@@ -456,26 +456,205 @@ setInterval(() => {
 // ==========================================
 // 6. THEME SWITCHER (DARK / LIGHT / OLED)
 // ==========================================
-function setAppTheme(theme, silent = false) {
-  const valid = ['dark', 'light', 'oled'].includes(theme) ? theme : 'dark';
-  appSettings.theme = valid;
-  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+function parseHexRgb(hex) {
+  const clean = String(hex || '').trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return { r: 236, g: 72, b: 153 };
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
 
-  document.body.classList.remove('theme-light', 'theme-oled');
-  if (valid === 'light') document.body.classList.add('theme-light');
-  if (valid === 'oled') document.body.classList.add('theme-oled');
+function getRelativeLuminance(hex) {
+  const { r, g, b } = parseHexRgb(hex);
+  const toLin = (c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+}
+
+function computeReadableAccent(hex, onLightSurface) {
+  const { r, g, b } = parseHexRgb(hex);
+  const lum = getRelativeLuminance(hex);
+  if (onLightSurface && lum > 0.42) {
+    const factor = lum > 0.72 ? 0.48 : 0.62;
+    return `rgb(${Math.round(r * factor)}, ${Math.round(g * factor)}, ${Math.round(b * factor)})`;
+  }
+  if (!onLightSurface && lum < 0.08) {
+    const lift = (c) => Math.min(255, Math.round(c + (255 - c) * 0.42));
+    return `rgb(${lift(r)}, ${lift(g)}, ${lift(b)})`;
+  }
+  return hex;
+}
+
+function parseColorRgb(colorStr) {
+  const s = String(colorStr || '').trim();
+  const rgbMatch = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    return {
+      r: Math.min(255, parseInt(rgbMatch[1], 10)),
+      g: Math.min(255, parseInt(rgbMatch[2], 10)),
+      b: Math.min(255, parseInt(rgbMatch[3], 10))
+    };
+  }
+  return parseHexRgb(s);
+}
+
+function applyThemeColorState() {
+  // Gracefully migrate legacy 'custom' theme value to Dark/Light while preserving chosen accent color
+  if (appSettings.theme === 'custom') {
+    appSettings.theme = appSettings.customBase === 'light' ? 'light' : 'dark';
+    appSettings.accentMode = 'custom';
+    localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  }
+  if (localStorage.getItem('customThemeBg')) {
+    localStorage.removeItem('customThemeBg');
+  }
+
+  const theme = ['dark', 'light', 'oled'].includes(appSettings.theme) ? appSettings.theme : 'dark';
+  const customHex = /^#[0-9a-fA-F]{6}$/.test(appSettings.customColor || '') ? appSettings.customColor : '#ec4899';
+  const accentMode = appSettings.accentMode === 'custom' ? 'custom' : 'auto';
+  const onLightSurface = theme === 'light';
+  const uiOpacity = Math.max(35, Math.min(100, Number(appSettings.uiOpacity ?? 88)));
+  const uiTint = Math.max(0, Math.min(100, Number(appSettings.uiTint ?? 28)));
+
+  document.body.classList.remove('theme-light', 'theme-oled', 'theme-custom', 'has-custom-bg');
+  if (theme === 'light') {
+    document.body.classList.add('theme-light');
+  } else if (theme === 'oled') {
+    document.body.classList.add('theme-oled');
+  }
+
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--custom-theme-color', customHex);
+
+  let activeAccentColor = '#38bdf8';
+  if (accentMode === 'custom') {
+    activeAccentColor = computeReadableAccent(customHex, onLightSurface);
+    rootStyle.setProperty('--primary-color', activeAccentColor);
+  } else if (typeof window._lastStationAccentColor === 'string' && window._lastStationAccentColor) {
+    activeAccentColor = window._lastStationAccentColor;
+    rootStyle.setProperty('--primary-color', activeAccentColor);
+  }
+
+  // Global macOS Liquid Glass surface tokens (pure JS rgba — reliable across Dark, Light, OLED)
+  const { r: ar, g: ag, b: ab } = parseColorRgb(accentMode === 'custom' ? customHex : activeAccentColor);
+  const baseHi = theme === 'light' ? [248, 251, 255] : (theme === 'oled' ? [6, 8, 14] : [18, 24, 38]);
+  const baseLo = theme === 'light' ? [234, 240, 252] : (theme === 'oled' ? [2, 4, 8] : [11, 15, 26]);
+  const tintK = (uiTint / 100) * (theme === 'light' ? 0.22 : (theme === 'oled' ? 0.18 : 0.28));
+  const lerp = (a, c, k) => Math.round(a + (c - a) * k);
+  const hiR = lerp(baseHi[0], ar, tintK), hiG = lerp(baseHi[1], ag, tintK), hiB = lerp(baseHi[2], ab, tintK);
+  const loR = lerp(baseLo[0], ar, tintK * 0.85), loG = lerp(baseLo[1], ag, tintK * 0.85), loB = lerp(baseLo[2], ab, tintK * 0.85);
+
+  const shellA = Number((uiOpacity / 100).toFixed(3));
+  const panelA = Number(Math.min(1, shellA + 0.06).toFixed(3));
+  const barA = Number(Math.min(1, shellA + 0.04).toFixed(3));
+  const dockA = Number(Math.min(0.96, shellA * 0.90).toFixed(3));
+  const glowA = Number(((uiTint / 100) * (theme === 'light' ? 0.32 : 0.44)).toFixed(3));
+
+  rootStyle.setProperty('--ui-shell-hi', `rgba(${hiR}, ${hiG}, ${hiB}, ${shellA})`);
+  rootStyle.setProperty('--ui-shell-lo', `rgba(${loR}, ${loG}, ${loB}, ${shellA})`);
+  rootStyle.setProperty('--ui-panel-hi', `rgba(${hiR}, ${hiG}, ${hiB}, ${panelA})`);
+  rootStyle.setProperty('--ui-panel-lo', `rgba(${loR}, ${loG}, ${loB}, ${panelA})`);
+  rootStyle.setProperty('--ui-bar-hi', `rgba(${hiR}, ${hiG}, ${hiB}, ${barA})`);
+  rootStyle.setProperty('--ui-bar-lo', `rgba(${loR}, ${loG}, ${loB}, ${barA})`);
+  rootStyle.setProperty('--ui-dock-bg', `rgba(${loR}, ${loG}, ${loB}, ${dockA})`);
+  rootStyle.setProperty('--ui-expanded-bg', `rgba(6, 8, 16, ${Math.max(0.42, shellA).toFixed(3)})`);
+  rootStyle.setProperty('--ui-glow', `rgba(${ar}, ${ag}, ${ab}, ${glowA})`);
+  rootStyle.setProperty('--ui-island-glow-op', (uiTint / 100).toFixed(2));
 
   const btnDark = document.getElementById('themeBtnDark');
   const btnLight = document.getElementById('themeBtnLight');
   const btnOled = document.getElementById('themeBtnOled');
-  if (btnDark) btnDark.classList.toggle('active', valid === 'dark');
-  if (btnLight) btnLight.classList.toggle('active', valid === 'light');
-  if (btnOled) btnOled.classList.toggle('active', valid === 'oled');
+  if (btnDark) btnDark.classList.toggle('active', theme === 'dark');
+  if (btnLight) btnLight.classList.toggle('active', theme === 'light');
+  if (btnOled) btnOled.classList.toggle('active', theme === 'oled');
+
+  const opSlider = document.getElementById('uiOpacitySlider');
+  const opVal = document.getElementById('uiOpacityVal');
+  if (opSlider) opSlider.value = String(uiOpacity);
+  if (opVal) opVal.innerText = `${uiOpacity}%`;
+
+  const tintSlider = document.getElementById('uiTintSlider');
+  const tintVal = document.getElementById('uiTintVal');
+  if (tintSlider) tintSlider.value = String(uiTint);
+  if (tintVal) tintVal.innerText = `${uiTint}%`;
+
+  const autoBtn = document.getElementById('accentBtnAuto');
+  if (autoBtn) autoBtn.classList.toggle('active', accentMode === 'auto');
+
+  const picker = document.getElementById('customColorPicker');
+  if (picker && picker.value.toLowerCase() !== customHex.toLowerCase()) {
+    picker.value = customHex;
+  }
+
+  let matchedSwatch = false;
+  document.querySelectorAll('#themeColorSwatches .color-swatch').forEach((sw) => {
+    const isMatch = accentMode === 'custom' && (sw.dataset.color || '').toLowerCase() === customHex.toLowerCase();
+    sw.classList.toggle('active', isMatch);
+    if (isMatch) matchedSwatch = true;
+  });
+
+  const pickerSwatch = document.getElementById('customColorSwatch');
+  if (pickerSwatch) {
+    pickerSwatch.classList.toggle('active', accentMode === 'custom' && !matchedSwatch);
+  }
+
+  const desc = document.getElementById('themeColorDesc');
+  if (desc) {
+    desc.innerText = accentMode === 'custom'
+      ? `Accent · ${customHex.toUpperCase()}`
+      : 'Accent · Auto from station';
+  }
+}
+
+function setUiOpacity(val) {
+  const pct = Math.max(35, Math.min(100, parseInt(val, 10) || 88));
+  appSettings.uiOpacity = pct;
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  applyThemeColorState();
+}
+
+function setUiTint(val) {
+  const pct = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+  appSettings.uiTint = pct;
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  applyThemeColorState();
+}
+
+function setAppTheme(theme, silent = false) {
+  const valid = ['dark', 'light', 'oled'].includes(theme) ? theme : 'dark';
+  appSettings.theme = valid;
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  applyThemeColorState();
 
   if (!silent) {
     const names = { dark: 'Dark', light: 'Light', oled: 'OLED' };
     showToast(names[valid]);
   }
+}
+
+function setCustomThemeColor(hex, isLiveInput = false) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex || '')) return;
+  appSettings.customColor = hex.toLowerCase();
+  appSettings.accentMode = 'custom';
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  applyThemeColorState();
+  if (!isLiveInput) {
+    showToast(`Accent ${hex.toUpperCase()}`);
+  }
+}
+
+function setAccentAuto() {
+  appSettings.accentMode = 'auto';
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  applyThemeColorState();
+  if (typeof updateAccentColor === 'function' && playingRadio) {
+    updateAccentColor(playingRadio.logo);
+  }
+  showToast('Auto accent');
 }
 
 // ==========================================
@@ -520,19 +699,26 @@ function formatDurationShort(sec) {
 
 function renderListeningStats() {
   const summaryEl = document.getElementById('statsSummaryText');
+  const weekEl = document.getElementById('statsWeekVal');
+  const totalEl = document.getElementById('statsTotalVal');
   const listEl = document.getElementById('statsTopList');
-  if (!summaryEl || !listEl) return;
+  if (!listEl) return;
 
   const stats = loadListeningStats();
-  summaryEl.innerText = `${formatDurationShort(stats.weeklySeconds)} this week • ${formatDurationShort(stats.totalSeconds)} total`;
+  if (weekEl) weekEl.innerText = formatDurationShort(stats.weeklySeconds);
+  if (totalEl) totalEl.innerText = formatDurationShort(stats.totalSeconds);
 
   const topStations = Object.values(stats.stations)
     .filter((s) => s && s.id && s.seconds > 0)
     .sort((a, b) => b.seconds - a.seconds)
-    .slice(0, 3);
+    .slice(0, 8);
+
+  if (summaryEl) {
+    summaryEl.innerText = topStations.length > 0 ? `Top ${topStations.length} stations` : 'Top stations';
+  }
 
   if (topStations.length === 0) {
-    listEl.innerHTML = `<div class="stats-empty">No listening history</div>`;
+    listEl.innerHTML = `<div class="stats-empty">No listening history yet</div>`;
     return;
   }
 
@@ -549,7 +735,7 @@ function renderListeningStats() {
     `;
     row.onclick = () => {
       if (st.stream || (st.streams && st.streams.length)) {
-        toggleSettings();
+        if (typeof toggleActivity === 'function') toggleActivity(false);
         play(st);
       }
     };
@@ -5155,7 +5341,50 @@ function drawCoverAspect(targetCtx, img, cx, cy, r) {
 
 let customCoverDataUrl = localStorage.getItem('customPlayerCover') || '';
 let customCoverName = localStorage.getItem('customPlayerCoverName') || '';
+let customProfileName = localStorage.getItem('customProfileName') || '';
 let customCoverImgObj = null;
+
+function applyProfileNameUI() {
+  const cleanName = String(customProfileName || '').trim();
+  const displayName = cleanName || 'Arch Radio';
+
+  const topbarName = document.getElementById('topbarProfileName');
+  const topbarTrigger = document.getElementById('topbarProfileTrigger');
+  if (topbarName) topbarName.innerText = cleanName;
+  if (topbarTrigger) {
+    topbarTrigger.classList.toggle('has-name', !!cleanName);
+    topbarTrigger.title = cleanName ? `${cleanName} · Menu` : 'Menu';
+  }
+
+  const menuName = document.getElementById('appMenuProfileName');
+  if (menuName) {
+    menuName.innerText = displayName;
+    menuName.title = displayName;
+  }
+
+  const descEl = document.getElementById('customCoverDesc');
+  if (descEl) {
+    descEl.innerText = cleanName || (customCoverDataUrl ? (customCoverName || 'Custom Avatar') : 'Arch Radio');
+    descEl.title = descEl.innerText;
+  }
+
+  const inputEl = document.getElementById('profileNameInput');
+  if (inputEl && document.activeElement !== inputEl && inputEl.value !== customProfileName) {
+    inputEl.value = customProfileName;
+  }
+}
+
+function setCustomProfileName(val) {
+  customProfileName = String(val || '').slice(0, 22);
+  try {
+    if (customProfileName.trim()) {
+      localStorage.setItem('customProfileName', customProfileName.trim());
+    } else {
+      localStorage.removeItem('customProfileName');
+    }
+  } catch {}
+  applyProfileNameUI();
+}
 
 function applyCustomPlayerPictureUI() {
   const hasPic = !!customCoverDataUrl;
@@ -5189,10 +5418,16 @@ function applyCustomPlayerPictureUI() {
     }
   }
 
+  const avatarSrc = hasPic ? customCoverDataUrl : 'public/icon-128.png';
+  document.documentElement.style.setProperty('--profile-cover-image', `url("${avatarSrc}")`);
   const profileImgBox = document.getElementById('profileAvatarImg');
   if (profileImgBox) {
-    const src = hasPic ? customCoverDataUrl : 'public/icon-128.png';
-    profileImgBox.innerHTML = `<img src="${src}" alt="Avatar">`;
+    profileImgBox.innerHTML = `<img src="${avatarSrc}" alt="Avatar">`;
+  }
+
+  const appMenuAvatarImg = document.getElementById('appMenuAvatarImg');
+  if (appMenuAvatarImg) {
+    appMenuAvatarImg.src = avatarSrc;
   }
 
   document.querySelectorAll('.menu-avatar-img').forEach((imgEl) => {
@@ -5203,11 +5438,10 @@ function applyCustomPlayerPictureUI() {
     }
   });
 
-  const descEl = document.getElementById('customCoverDesc');
-  if (descEl) descEl.innerText = hasPic ? (customCoverName || 'Custom Avatar') : 'Default Avatar';
-
   const settingsResetBtn = document.getElementById('settingsResetPicBtn');
   if (settingsResetBtn) settingsResetBtn.style.display = hasPic ? 'inline-flex' : 'none';
+
+  applyProfileNameUI();
 }
 
 function selectCustomPlayerPicture(e) {
@@ -6224,6 +6458,8 @@ function toggleTopBarMode(enabled) {
     if (settingsOverlay) settingsOverlay.classList.remove('active');
     const aboutOverlay = document.getElementById('aboutOverlay');
     if (aboutOverlay) aboutOverlay.classList.remove('active');
+    const activityOverlay = document.getElementById('activityOverlay');
+    if (activityOverlay) activityOverlay.classList.remove('active');
     appSettings.island = false;
     const isl = document.getElementById('settingIsland');
     if (isl) isl.checked = false;
@@ -6341,9 +6577,18 @@ setInterval(updateTopBarClock, 15000);
     });
   }
 
-  // Right-click Dynamic Island to pick built-in / custom .milk visualizers
+  // Double-click expanded Dynamic Island to return to Normal, right-click to pick visualizers
   const islandEl = document.getElementById('dynamicIsland');
   if (islandEl) {
+    islandEl.addEventListener('dblclick', (e) => {
+      if (!document.body.classList.contains('island-open')) return;
+      if (e.target.closest('button, input, select, a')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof setPlayerMode === 'function') {
+        setPlayerMode('normal');
+      }
+    });
     islandEl.addEventListener('contextmenu', (e) => {
       if (e.target.closest('button, input, select, a')) return;
       e.preventDefault();

@@ -17,19 +17,19 @@ Desktop radio player for Indonesian stations on **Windows** and **macOS**, built
 - **4 Window Modes** — Switch via the themed Liquid Glass menu (`☰` / custom profile avatar) or system tray, and choose your preferred **Minimize Mode** (`Compact`, `Dynamic Island`, or `Top Bar`) in Settings:
   - **Normal** — Full station list, search, city filter, and expanded player with Windows Taskbar thumbnail controls (`Prev`, `Play/Pause`, `Next`).
   - **Top Bar** — Full-width `36px` top bar (`SHAppBarMessage` on Windows so maximized windows sit below it) with dropdown station picker and double-click to return to Normal.
-  - **Dynamic Island** — Top-center floating pill on macOS; slim sound-reactive top lip on Windows that expands on hover.
+  - **Dynamic Island** — Top-center floating pill on macOS; slim sound-reactive top lip on Windows that expands on hover (double-click expanded Island to return to Normal).
   - **Compact** — Floating mini player.
-- **Radio Map, Genres & Presets** — Browse cities on the Indonesia map, filter by Genre/Mood (`Pop`, `Jazz`, `Rock`, `Berita`, `Dangdut`, `Religi`, `80s/90s`, `Indie`), jump back via the **Recently Played** strip, or trigger **Quick Presets 1–5** (`Ctrl+Alt+1..5` / `⌘+⌥+1..5`).
+- **Radio Map, Genres & Presets** — Browse cities on the Indonesia map, toggle Genre/Mood filter pills (`Pop`, `Jazz`, `Rock`, `Berita`, `Dangdut`, `Religi`, `80s/90s`, `Indie`), switch between `All`, `Recent`, and `Favorites` tabs, or trigger **Quick Presets 1–5** (`Ctrl+Alt+1..5` / `⌘+⌥+1..5`).
 - **Stream Recorder** — Save live HTTP or HLS streams to `Music/Arch Radio`.
 - **Ambient Mixer** — Optional Rain, Vinyl, or Warm noise layer with mix slider.
-- **Audio & Visuals** — 10-band Graphic Equalizer with 10 presets & live SVG curve, **Smart Audio Ducking / Auto-Pause** (Windows WASAPI — automatically lowers to 15% or pauses when calls/videos play in other apps and resumes live when they stop), smart auto-reconnect, auto-play last station on launch, volume normalizer, output device picker, Dark / Light / OLED themes, custom Profile Avatar (replaces menu icon & single-player cover), and unified 2D visualizers (`Bars`, `Vortex`, `Kaleido`, `Ribbon`, `Warp`, `Auto`) with right-click selector, custom `.milk` presets (`Music/Arch Radio/Presets`) featuring 48+ modular layers (Mandala, Butterfly, Golden Ratio, Black Hole, Retro CRT/Synthwave, Liquid Melt, Custom Text, `sImage=` artwork, and drag-and-drop `sLayerOrder=`), plus the browser-based **Add-ons Studio**.
+- **Audio & Visuals** — 10-band Graphic Equalizer with 10 presets & live SVG curve, **Smart Audio Ducking / Auto-Pause** (Windows WASAPI — automatically lowers to 15% or pauses when calls/videos play in other apps and resumes live when they stop), smart auto-reconnect, auto-play last station on launch, volume normalizer, clickable speaker mute/unmute, output device picker, Dark / Light / OLED themes with macOS-style **Accent Color** picker + global **Opacity & Tint** controls, custom Profile Avatar & optional Display Name with **Auto Ambient Cover**, and unified 2D visualizers (`Bars`, `Vortex`, `Kaleido`, `Ribbon`, `Warp`, `Auto`) with right-click selector, custom `.milk` presets (`Music/Arch Radio/Presets`) featuring 48+ modular layers (Mandala, Butterfly, Golden Ratio, Black Hole, Retro CRT/Synthwave, Liquid Melt, Custom Text, `sImage=` artwork, and drag-and-drop `sLayerOrder=`), plus the browser-based **Add-ons Studio**.
 - **Timers & Controls** — Sleep timer, daily radio alarm, launch at startup, scroll-wheel volume, OS media controls (SMTC / Now Playing), and global hotkeys:
   - `Ctrl+Alt+P` / `⌘+⌥+P` — Play / Pause
   - `Ctrl+Alt+←` / `⌘+⌥+←` — Previous
   - `Ctrl+Alt+→` / `⌘+⌥+→` — Next
   - `Ctrl+Alt+R` / `⌘+⌥+R` — Show / Hide
   - `Ctrl+Alt+1..5` / `⌘+⌥+1..5` — Quick Preset Favorites #1–#5
-- **Custom Streams, History & Backup** — Add custom MP3/AAC/HLS (`.m3u8`) stations, track history with 1-click Copy & YouTube search, local station cache, favorites JSON export/import, and local listening stats.
+- **Activity, Custom Streams & Backup** — Dedicated **Activity** page (`History | Stats`) with played track history (1-click Copy & YouTube search) and local weekly/all-time listening stats, tabbed **Settings** (`Appearance | Audio | General`), custom MP3/AAC/HLS (`.m3u8`) streams, local station cache, and favorites JSON export/import.
 
 ## Preview
 

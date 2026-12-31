@@ -10,8 +10,8 @@
       --primary: #38bdf8;
       --heart: #fb7185;
       --drawer-bg:
-        radial-gradient(ellipse 80% 45% at 50% -10%, rgba(56, 189, 248, 0.18), transparent 65%),
-        linear-gradient(180deg, rgba(16, 22, 36, 0.96) 0%, rgba(11, 15, 26, 0.97) 100%);
+        radial-gradient(ellipse 80% 45% at 50% -10%, var(--ui-glow, color-mix(in srgb, var(--primary) 18%, transparent)), transparent 65%),
+        linear-gradient(180deg, var(--ui-panel-hi, rgba(16, 22, 36, 0.96)) 0%, var(--ui-panel-lo, rgba(11, 15, 26, 0.97)) 100%);
       --border: rgba(255, 255, 255, 0.16);
       --text-main: #f8fafc;
       --text-muted: rgba(226, 232, 240, 0.65);
@@ -22,12 +22,16 @@
     }
 
     body.theme-oled {
-      --drawer-bg: rgba(3, 5, 10, 0.98);
+      --drawer-bg:
+        radial-gradient(ellipse 80% 45% at 50% -10%, var(--ui-glow, transparent), transparent 65%),
+        linear-gradient(180deg, var(--ui-panel-hi, rgba(6, 8, 14, 0.98)) 0%, var(--ui-panel-lo, rgba(2, 4, 8, 0.98)) 100%);
       --border: rgba(255, 255, 255, 0.13);
     }
 
     body.theme-light {
-      --drawer-bg: linear-gradient(180deg, rgba(242, 246, 255, 0.97) 0%, rgba(232, 240, 255, 0.96) 100%);
+      --drawer-bg:
+        radial-gradient(ellipse 80% 45% at 50% -10%, var(--ui-glow, color-mix(in srgb, var(--primary) 16%, transparent)), transparent 65%),
+        linear-gradient(180deg, var(--ui-panel-hi, rgba(242, 246, 255, 0.97)) 0%, var(--ui-panel-lo, rgba(232, 240, 255, 0.96)) 100%);
       --border: rgba(15, 23, 42, 0.13);
       --text-main: #0f172a;
       --text-muted: rgba(51, 65, 85, 0.72);
@@ -80,36 +84,37 @@
       }
     }
 
-    /* TOP SECTION: CITIES / REGIONS */
-    .cities-section {
-      padding: 10px 12px 10px;
-      border-bottom: 1px solid var(--divider);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-
-    .section-top {
+    /* COMPACT SINGLE-ROW TOOLBAR (28px uniform rhythm matching main window) */
+    .picker-toolbar {
+      padding: 10px 10px 8px;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .section-label {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--text-muted);
+      gap: 6px;
       flex-shrink: 0;
+      position: relative;
+      z-index: 30;
     }
 
-    .city-filter-input {
+    .search-box {
+      position: relative;
       flex: 1;
-      max-width: 185px;
-      padding: 4px 9px;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-box-icon {
+      position: absolute;
+      left: 10px;
+      color: var(--text-muted);
+      pointer-events: none;
+      opacity: 0.8;
+    }
+
+    .station-search {
+      width: 100%;
+      height: 28px;
+      padding: 0 24px 0 28px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--surface);
@@ -117,21 +122,148 @@
       font-family: inherit;
       font-size: 11.5px;
       outline: none;
+      transition: border-color 0.16s ease, background 0.16s ease;
     }
 
-    .city-filter-input:focus {
+    .station-search:focus {
       border-color: var(--primary);
+      background: var(--hover);
     }
 
-    .city-filter-input::placeholder {
+    .station-search::placeholder {
       color: var(--text-muted);
     }
 
-    .close-btn {
-      width: 22px;
-      height: 22px;
+    .search-clear-btn {
+      position: absolute;
+      right: 6px;
+      width: 16px;
+      height: 16px;
       border-radius: 50%;
       border: none;
+      background: transparent;
+      color: var(--text-muted);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .search-clear-btn.visible {
+      display: flex;
+    }
+
+    .search-clear-btn:hover {
+      color: var(--text-main);
+    }
+
+    /* City Dropdown matching Main Window */
+    .city-dropdown {
+      position: relative;
+      width: 124px;
+      flex-shrink: 0;
+    }
+
+    .city-trigger {
+      width: 100%;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+
+    .city-trigger:hover,
+    .city-dropdown.open .city-trigger {
+      background: var(--hover);
+      border-color: var(--primary);
+    }
+
+    .city-trigger-label {
+      flex: 1;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .city-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      width: 210px;
+      max-height: 290px;
+      overflow-y: auto;
+      border-radius: 14px;
+      background: var(--drawer-bg);
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      padding: 4px;
+      z-index: 60;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .city-dropdown.open .city-menu {
+      display: flex;
+    }
+
+    .city-menu::-webkit-scrollbar { width: 4px; }
+    .city-menu::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border-radius: 99px;
+    }
+
+    .city-opt {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 7px 10px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.12s ease;
+    }
+
+    .city-opt:hover {
+      background: var(--hover);
+    }
+
+    .city-opt.active {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .city-opt-count {
+      font-size: 10px;
+      opacity: 0.7;
+      flex-shrink: 0;
+    }
+
+    .toolbar-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text-muted);
       display: flex;
@@ -139,61 +271,23 @@
       justify-content: center;
       cursor: pointer;
       flex-shrink: 0;
+      transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
     }
 
-    .close-btn:hover {
+    .toolbar-icon-btn:hover {
       background: var(--hover);
       color: var(--text-main);
     }
 
-    .cities-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-      max-height: 76px;
-      overflow-y: auto;
-      padding-right: 2px;
+    .toolbar-icon-btn.fav-active {
+      background: color-mix(in srgb, var(--heart) 22%, var(--surface));
+      border-color: color-mix(in srgb, var(--heart) 55%, var(--border));
+      color: var(--heart);
     }
 
-    .cities-grid::-webkit-scrollbar { width: 4px; }
-    .cities-grid::-webkit-scrollbar-thumb {
-      background: var(--scroll-thumb);
-      border-radius: 99px;
-    }
-
-    .city-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text-main);
-      font-family: inherit;
-      font-size: 11.5px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.14s ease;
-    }
-
-    .city-chip:hover {
-      background: var(--hover);
-    }
-
-    .city-chip.active {
-      background: var(--primary);
-      border-color: var(--primary);
-      color: #fff;
-    }
-
-    .city-chip .chip-count {
-      font-size: 10px;
-      opacity: 0.7;
-    }
-
-    /* BOTTOM SECTION: STATIONS (appears smoothly below cities) */
+    /* STATIONS LIST */
     .stations-section {
+      position: relative;
       flex: 1;
       min-height: 0;
       display: flex;
@@ -201,54 +295,44 @@
       overflow: hidden;
     }
 
-    .stations-bar {
-      padding: 8px 12px;
+    .scroll-top-btn {
+      position: absolute;
+      right: 14px;
+      bottom: 14px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--drawer-bg);
+      color: var(--text-main);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.22);
       display: flex;
       align-items: center;
-      gap: 8px;
-      border-bottom: 1px solid var(--divider);
-      flex-shrink: 0;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 25;
+      opacity: 0;
+      transform: translateY(8px) scale(0.9);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease, border-color 0.16s ease, color 0.16s ease;
     }
 
-    .stations-heading {
-      font-size: 12.5px;
-      font-weight: 600;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+    .scroll-top-btn.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
     }
 
-    .stations-count {
-      font-size: 10.5px;
-      color: var(--text-muted);
-      flex-shrink: 0;
-    }
-
-    .station-search {
-      margin-left: auto;
-      width: 155px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text-main);
-      font-family: inherit;
-      font-size: 11.5px;
-      outline: none;
-    }
-
-    .station-search:focus {
+    .scroll-top-btn:hover {
       border-color: var(--primary);
-    }
-
-    .station-search::placeholder {
-      color: var(--text-muted);
+      color: var(--primary);
+      transform: translateY(-2px) scale(1.06);
     }
 
     .stations-list {
       flex: 1;
       overflow-y: auto;
-      padding: 6px 8px 10px;
+      padding: 2px 8px 10px;
       display: flex;
       flex-direction: column;
       gap: 3px;
@@ -532,43 +616,117 @@
       animation: dropDown 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
+    .app-menu-profile {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: -6px -6px 2px;
+      padding: 20px 8px 6px;
+      gap: 6px;
+      text-align: center;
+      border-radius: 12px 12px 0 0;
+      overflow: hidden;
+    }
+
+    .app-menu-cover {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 54px;
+      pointer-events: none;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse 85% 95% at 50% 0%, color-mix(in srgb, var(--primary) 42%, transparent), transparent 72%);
+      -webkit-mask-image: linear-gradient(to bottom, #000 42%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 42%, transparent 100%);
+    }
+
+    .app-menu-cover::before {
+      content: "";
+      position: absolute;
+      inset: -14px;
+      background-image: var(--profile-cover-image, url("public/icon-128.png"));
+      background-size: cover;
+      background-position: center;
+      filter: blur(14px) saturate(165%);
+      opacity: 0.68;
+      transform: scale(1.18);
+    }
+
+    .app-menu-avatar {
+      position: relative;
+      z-index: 1;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 2px solid color-mix(in srgb, var(--primary) 58%, rgba(255, 255, 255, 0.45));
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .app-menu-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .app-menu-name {
+      position: relative;
+      z-index: 1;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      max-width: 176px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     .app-menu-transport {
       display: flex;
       align-items: center;
-      gap: 4px;
-      padding: 2px;
+      justify-content: center;
+      gap: 10px;
+      padding: 4px 4px 6px;
     }
 
     .app-menu-tbtn {
-      height: 30px;
-      min-width: 34px;
-      border-radius: 10px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text-main);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 5px;
       cursor: pointer;
-      font-family: inherit;
-      font-size: 11.5px;
-      font-weight: 600;
-      transition: background 0.14s ease;
+      padding: 0;
+      transition: background 0.14s ease, transform 0.14s ease;
     }
 
     .app-menu-tbtn:hover {
       background: var(--hover);
+      transform: scale(1.07);
     }
 
     .app-menu-play {
-      flex: 1;
-      background: color-mix(in srgb, var(--primary) 24%, var(--surface));
-      border-color: color-mix(in srgb, var(--primary) 48%, var(--border));
+      width: 34px;
+      height: 34px;
+      background: var(--primary);
+      border-color: transparent;
+      color: #ffffff;
+      box-shadow: 0 3px 12px color-mix(in srgb, var(--primary) 42%, transparent);
     }
 
     .app-menu-play:hover {
-      background: color-mix(in srgb, var(--primary) 36%, var(--surface));
+      background: var(--primary);
+      filter: brightness(1.1);
     }
 
     .app-menu-sep {
@@ -671,16 +829,22 @@
   </div>
 
   <div class="menu-drawer" id="menuDrawer">
+    <div class="app-menu-profile">
+      <div class="app-menu-cover" aria-hidden="true"></div>
+      <div class="app-menu-avatar">
+        <img id="pmAvatarImg" src="public/icon-128.png" alt="Avatar">
+      </div>
+      <div class="app-menu-name" id="pmProfileName">Arch Radio</div>
+    </div>
     <div class="app-menu-transport">
       <button type="button" class="app-menu-tbtn" onclick="triggerMenuAction('prev')" title="Previous">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
       </button>
       <button type="button" class="app-menu-tbtn app-menu-play" id="pmPlayBtn" onclick="triggerMenuAction('play_pause')" title="Play / Pause">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
-        <span>Play</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
       </button>
       <button type="button" class="app-menu-tbtn" onclick="triggerMenuAction('next')" title="Next">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
       </button>
     </div>
 
@@ -694,6 +858,10 @@
     </div>
 
     <div class="app-menu-sep"></div>
+    <button type="button" class="app-menu-item" onclick="triggerMenuAction('activity')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+      <span>Activity</span>
+    </button>
     <button type="button" class="app-menu-item" onclick="triggerMenuAction('settings')">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
       <span>Settings</span>
@@ -716,28 +884,40 @@
   </div>
 
   <div class="drawer animate-in" id="drawer">
-    <div class="cities-section">
-      <div class="section-top">
-        <span class="section-label">City</span>
-        <input type="text" class="city-filter-input" id="citySearch" placeholder="Filter city..." oninput="renderCities(this.value)" autocomplete="off" spellcheck="false">
-        <button class="close-btn" onclick="closePicker()" title="Close">
+    <div class="picker-toolbar">
+      <div class="search-box">
+        <svg class="search-box-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="text" class="station-search" id="stationSearch" placeholder="Search stations..." oninput="handleStationSearch(this.value)" autocomplete="off" spellcheck="false">
+        <button type="button" class="search-clear-btn" id="searchClearBtn" onclick="clearStationSearch()" title="Clear">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
         </button>
       </div>
-      <div class="cities-grid" id="citiesGrid">
-        <div class="empty" style="padding: 4px 0;">Loading cities...</div>
+
+      <div class="city-dropdown" id="cityDropdown">
+        <button type="button" class="city-trigger" onclick="toggleCityDropdown(event)">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; opacity:0.75;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+          <span class="city-trigger-label" id="selectedCityLabel">All Cities</span>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; opacity:0.7;"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div class="city-menu" id="cityMenu" onclick="event.stopPropagation()"></div>
       </div>
+
+      <button type="button" class="toolbar-icon-btn" id="favFilterBtn" onclick="toggleFavoritesFilter()" title="Favorites">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+      </button>
+
+      <button type="button" class="toolbar-icon-btn" onclick="closePicker()" title="Close">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
     </div>
 
     <div class="stations-section">
-      <div class="stations-bar">
-        <span class="stations-heading" id="stationsTitle">All Cities</span>
-        <span class="stations-count" id="stationsCount"></span>
-        <input type="text" class="station-search" id="stationSearch" placeholder="Search stations..." oninput="handleStationSearch(this.value)" autocomplete="off" spellcheck="false">
-      </div>
       <div class="stations-list" id="stationsList">
-        <div class="empty">Select a city above</div>
+        <div class="empty">Loading stations...</div>
       </div>
+      <button type="button" class="scroll-top-btn" id="pickerScrollTopBtn" onclick="scrollPickerToTop()" title="Back to top">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+      </button>
     </div>
   </div>
 
@@ -774,12 +954,76 @@
       } catch { return null; }
     }
 
+    function pickerHexLum(hex) {
+      const clean = String(hex || '').replace(/^#/, '');
+      if (!/^[0-9a-fA-F]{6}$/.test(clean)) return 0.25;
+      const toLin = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      return 0.2126 * toLin(parseInt(clean.slice(0, 2), 16))
+           + 0.7152 * toLin(parseInt(clean.slice(2, 4), 16))
+           + 0.0722 * toLin(parseInt(clean.slice(4, 6), 16));
+    }
+
+    function parsePickerRgb(colorStr) {
+      const s = String(colorStr || '').trim();
+      const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+      if (m) return { r: parseInt(m[1], 10), g: parseInt(m[2], 10), b: parseInt(m[3], 10) };
+      const clean = s.replace(/^#/, '');
+      if (!/^[0-9a-fA-F]{6}$/.test(clean)) return { r: 56, g: 189, b: 248 };
+      return {
+        r: parseInt(clean.slice(0, 2), 16),
+        g: parseInt(clean.slice(2, 4), 16),
+        b: parseInt(clean.slice(4, 6), 16)
+      };
+    }
+
     function applyTheme() {
-      const theme = getSettings().theme || 'dark';
+      const settings = getSettings();
+      const theme = ['dark', 'light', 'oled'].includes(settings.theme) ? settings.theme : 'dark';
+      const customHex = /^#[0-9a-fA-F]{6}$/.test(settings.customColor || '') ? settings.customColor : '#ec4899';
+      const onLight = theme === 'light';
+      const uiOpacity = Math.max(35, Math.min(100, Number(settings.uiOpacity ?? 88)));
+      const uiTint = Math.max(0, Math.min(100, Number(settings.uiTint ?? 28)));
+
       document.body.classList.remove('theme-light', 'theme-oled');
       if (theme === 'light') document.body.classList.add('theme-light');
       if (theme === 'oled') document.body.classList.add('theme-oled');
+
+      const autoAccent = localStorage.getItem('radioActiveAccent') || '#38bdf8';
+      let accent = autoAccent;
+      if (settings.accentMode === 'custom') {
+        const { r, g, b } = parsePickerRgb(customHex);
+        const lum = pickerHexLum(customHex);
+        accent = customHex;
+        if (onLight && lum > 0.42) {
+          const f = lum > 0.72 ? 0.48 : 0.62;
+          accent = `rgb(${Math.round(r * f)}, ${Math.round(g * f)}, ${Math.round(b * f)})`;
+        } else if (!onLight && lum < 0.08) {
+          const lift = (c) => Math.min(255, Math.round(c + (255 - c) * 0.42));
+          accent = `rgb(${lift(r)}, ${lift(g)}, ${lift(b)})`;
+        }
+      }
+
+      const rs = document.documentElement.style;
+      rs.setProperty('--primary', accent);
+
+      const { r: ar, g: ag, b: ab } = parsePickerRgb(settings.accentMode === 'custom' ? customHex : autoAccent);
+      const baseHi = theme === 'light' ? [248, 251, 255] : (theme === 'oled' ? [6, 8, 14] : [18, 24, 38]);
+      const baseLo = theme === 'light' ? [234, 240, 252] : (theme === 'oled' ? [2, 4, 8] : [11, 15, 26]);
+      const tintK = (uiTint / 100) * (theme === 'light' ? 0.22 : (theme === 'oled' ? 0.18 : 0.28));
+      const lerp = (a, c, k) => Math.round(a + (c - a) * k);
+      const hiR = lerp(baseHi[0], ar, tintK), hiG = lerp(baseHi[1], ag, tintK), hiB = lerp(baseHi[2], ab, tintK);
+      const loR = lerp(baseLo[0], ar, tintK * 0.85), loG = lerp(baseLo[1], ag, tintK * 0.85), loB = lerp(baseLo[2], ab, tintK * 0.85);
+      const panelA = Number(Math.min(1, (uiOpacity / 100) + 0.06).toFixed(3));
+      const glowA = Number(((uiTint / 100) * (theme === 'light' ? 0.30 : 0.40)).toFixed(3));
+
+      rs.setProperty('--ui-panel-hi', `rgba(${hiR}, ${hiG}, ${hiB}, ${panelA})`);
+      rs.setProperty('--ui-panel-lo', `rgba(${loR}, ${loG}, ${loB}, ${panelA})`);
+      rs.setProperty('--ui-glow', `rgba(${ar}, ${ag}, ${ab}, ${glowA})`);
     }
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'radioSettings' || e.key === 'radioActiveAccent') applyTheme();
+    });
 
     function replayDropAnimation() {
       const el = document.getElementById('drawer');
@@ -870,57 +1114,76 @@
       }
     }
 
-    function makeCityChip(key, label, countText) {
+    function toggleCityDropdown(e) {
+      if (e) e.stopPropagation();
+      const dd = document.getElementById('cityDropdown');
+      if (!dd) return;
+      dd.classList.toggle('open');
+    }
+
+    function closeCityDropdown() {
+      const dd = document.getElementById('cityDropdown');
+      if (dd) dd.classList.remove('open');
+    }
+
+    function makeCityOption(key, label, countText) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `city-chip${activeCity === key ? ' active' : ''}`;
+      btn.className = `city-opt${activeCity === key ? ' active' : ''}`;
       btn.dataset.cityKey = key;
-      btn.innerHTML = `<span>${label}</span>${countText !== '' ? `<span class="chip-count">${countText}</span>` : ''}`;
-      btn.addEventListener('click', () => selectCity(key, label));
+      btn.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${label}</span>${countText !== '' ? `<span class="city-opt-count">${countText}</span>` : ''}`;
+      btn.addEventListener('click', () => {
+        closeCityDropdown();
+        selectCity(key, label);
+      });
       return btn;
     }
 
-    function renderCities(queryOverride) {
-      const grid = document.getElementById('citiesGrid');
-      if (!grid) return;
-      const q = (typeof queryOverride === 'string'
-        ? queryOverride
-        : (document.getElementById('citySearch').value || '')
-      ).trim().toLowerCase();
-
-      grid.innerHTML = '';
+    function renderCities() {
+      const menu = document.getElementById('cityMenu');
+      if (!menu) return;
+      menu.innerHTML = '';
       const frag = document.createDocumentFragment();
+      frag.appendChild(makeCityOption('__all__', 'All Cities', ''));
+      cities.forEach((c) => frag.appendChild(makeCityOption(c.key, c.label, c.count)));
+      menu.appendChild(frag);
+    }
 
-      if (!q) {
-        frag.appendChild(makeCityChip('__all__', 'All Cities', ''));
-        frag.appendChild(makeCityChip('__fav__', '♥ Favorites', getFavorites().length));
-      }
-
-      const filtered = q ? cities.filter((c) => c.label.toLowerCase().includes(q)) : cities;
-      filtered.forEach((c) => frag.appendChild(makeCityChip(c.key, c.label, c.count)));
-
-      if (frag.childNodes.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'empty';
-        empty.style.padding = '4px 0';
-        empty.innerText = 'No cities found';
-        grid.appendChild(empty);
-      } else {
-        grid.appendChild(frag);
-      }
+    function syncToolbarState() {
+      const labelEl = document.getElementById('selectedCityLabel');
+      if (labelEl) labelEl.innerText = activeCity === '__fav__' ? 'All Cities' : activeCityLabel;
+      const favBtn = document.getElementById('favFilterBtn');
+      if (favBtn) favBtn.classList.toggle('fav-active', activeCity === '__fav__');
+      document.querySelectorAll('#cityMenu .city-opt').forEach((el) => {
+        el.classList.toggle('active', el.dataset.cityKey === activeCity);
+      });
     }
 
     function selectCity(key, label) {
       activeCity = key;
       activeCityLabel = label;
+      syncToolbarState();
+      currentPage = 1;
+      hasMore = true;
+      stations = [];
+      loadStations(1, false);
+    }
+
+    function toggleFavoritesFilter() {
+      closeCityDropdown();
+      if (activeCity === '__fav__') {
+        selectCity('__all__', 'All Cities');
+      } else {
+        selectCity('__fav__', 'Favorites');
+      }
+    }
+
+    function clearStationSearch() {
+      const inp = document.getElementById('stationSearch');
+      if (inp) inp.value = '';
+      const clr = document.getElementById('searchClearBtn');
+      if (clr) clr.classList.remove('visible');
       stationQuery = '';
-      document.getElementById('stationSearch').value = '';
-      document.getElementById('stationsTitle').innerText = label;
-
-      document.querySelectorAll('#citiesGrid .city-chip').forEach((el) => {
-        el.classList.toggle('active', el.dataset.cityKey === key);
-      });
-
       currentPage = 1;
       hasMore = true;
       stations = [];
@@ -928,6 +1191,8 @@
     }
 
     function handleStationSearch(val) {
+      const clr = document.getElementById('searchClearBtn');
+      if (clr) clr.classList.toggle('visible', val.trim().length > 0);
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
         stationQuery = val.trim();
@@ -937,6 +1202,8 @@
         loadStations(1, false);
       }, 280);
     }
+
+    document.addEventListener('click', () => closeCityDropdown());
 
     function makeStationNode(r, activeId, favIds, statusMap) {
       const isFav = favIds.has(r.id);
@@ -991,7 +1258,6 @@
     function updateFooter(listEl) {
       const old = document.getElementById('loadMoreFooter');
       if (old) old.remove();
-      document.getElementById('stationsCount').innerText = stations.length > 0 ? `(${stations.length}${hasMore ? '+' : ''})` : '';
 
       const footer = document.createElement('div');
       footer.className = 'loadmore-row';
@@ -1112,8 +1378,15 @@
       loadStations(currentPage, true);
     }
 
+    function scrollPickerToTop() {
+      const el = document.getElementById('stationsList');
+      if (el) el.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
     document.getElementById('stationsList').addEventListener('scroll', (e) => {
       const el = e.target;
+      const topBtn = document.getElementById('pickerScrollTopBtn');
+      if (topBtn) topBtn.classList.toggle('visible', el.scrollTop > 220);
       if (isLoading || !hasMore) return;
       if (el.scrollTop + el.clientHeight >= el.scrollHeight - 140) {
         loadMore();
@@ -1123,9 +1396,10 @@
     function openAndRefresh() {
       document.body.classList.remove('mode-menu', 'mode-viz', 'mode-attached');
       applyTheme();
+      closeCityDropdown();
       replayDropAnimation();
-      document.getElementById('citySearch').value = '';
       loadCities();
+      syncToolbarState();
       if (stations.length === 0) {
         loadStations(1, false);
       } else {
@@ -1148,11 +1422,24 @@
         if (pill) pill.classList.toggle('active', m === mode);
       });
 
+      const avatarSrc = localStorage.getItem('customPlayerCover') || 'public/icon-128.png';
+      document.documentElement.style.setProperty('--profile-cover-image', `url("${avatarSrc}")`);
+      const avatarEl = document.getElementById('pmAvatarImg');
+      if (avatarEl) {
+        avatarEl.src = avatarSrc;
+      }
+      const nameEl = document.getElementById('pmProfileName');
+      if (nameEl) {
+        const pname = (localStorage.getItem('customProfileName') || '').trim();
+        nameEl.innerText = pname || 'Arch Radio';
+        nameEl.title = nameEl.innerText;
+      }
+
       const playBtn = document.getElementById('pmPlayBtn');
       if (playBtn) {
         playBtn.innerHTML = (payload && payload.isPlaying)
-          ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg><span>Pause</span>'
-          : '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg><span>Play</span>';
+          ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>'
+          : '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>';
       }
 
       const updateTag = document.getElementById('pmUpdateTag');
@@ -1239,7 +1526,14 @@
     document.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('keydown', (e) => {
       const k = (e.key || '').toLowerCase();
-      if (e.key === 'Escape') closePicker();
+      if (e.key === 'Escape') {
+        const dd = document.getElementById('cityDropdown');
+        if (dd && dd.classList.contains('open')) {
+          closeCityDropdown();
+        } else {
+          closePicker();
+        }
+      }
       if (e.key === 'F12' || e.key === 'F5') e.preventDefault();
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'r' || k === 'u')) e.preventDefault();
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (k === 'i' || k === 'j' || k === 'c')) e.preventDefault();

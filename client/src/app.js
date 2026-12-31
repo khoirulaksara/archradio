@@ -5,6 +5,10 @@ let currentPage = 1
 const limitPerPage = 25;
 let searchQuery = "";
 let showFavoritesOnly = false;
+let viewMode = 'all'; // 'all' | 'recent' | 'favorites'
+function isLocalListView() { return viewMode === 'favorites' || viewMode === 'recent'; }
+let lastRenderedMetaKey = '';
+let lastRenderedMetaText = '';
 let favorites = JSON.parse(localStorage.getItem('radioFavorites') || '[]')
 
 let audio = new Audio()
@@ -60,6 +64,11 @@ function saveEQState() {
 }
 const _savedVol = localStorage.getItem('radioVolume');
 let currentVolume = _savedVol !== null ? Math.max(0, Math.min(1, parseFloat(_savedVol))) : 1;
+let lastNonZeroVolume = (() => {
+  const saved = parseFloat(localStorage.getItem('radioLastVolume') || '');
+  if (Number.isFinite(saved) && saved > 0.01) return Math.min(1, saved);
+  return currentVolume > 0.01 ? currentVolume : 0.8;
+})();
 function getMasterVolume() {
   return Number.isFinite(currentVolume) ? currentVolume : 1;
 }
@@ -917,8 +926,16 @@ function startSleepTimer(minutes) {
 
 // DYNAMIC ACCENT COLOR
 async function updateAccentColor(imgUrl) {
+  const isCustomColorLocked = () =>
+    typeof appSettings === 'object' && appSettings && appSettings.accentMode === 'custom';
+
   if (!imgUrl || imgUrl === fallbackImage) {
-    document.documentElement.style.setProperty('--primary-color', '#3b82f6');
+    window._lastStationAccentColor = '#38bdf8';
+    localStorage.setItem('radioActiveAccent', '#38bdf8');
+    if (!isCustomColorLocked()) {
+      document.documentElement.style.setProperty('--primary-color', '#38bdf8');
+      if (typeof applyThemeColorState === 'function') applyThemeColorState();
+    }
     return;
   }
   
@@ -955,18 +972,30 @@ async function updateAccentColor(imgUrl) {
         finalB = Math.floor(b * factor);
       }
       
-      document.documentElement.style.setProperty('--primary-color', `rgb(${finalR}, ${finalG}, ${finalB})`);
+      const colorVal = `rgb(${finalR}, ${finalG}, ${finalB})`;
+      window._lastStationAccentColor = colorVal;
+      localStorage.setItem('radioActiveAccent', colorVal);
+      if (!isCustomColorLocked()) {
+        document.documentElement.style.setProperty('--primary-color', colorVal);
+        if (typeof applyThemeColorState === 'function') applyThemeColorState();
+      }
       URL.revokeObjectURL(blobUrl);
     };
     img.src = blobUrl;
   } catch (e) {
     console.error("Failed to extract color via proxy:", e);
-    document.documentElement.style.setProperty('--primary-color', '#3b82f6');
+    window._lastStationAccentColor = '#38bdf8';
+    localStorage.setItem('radioActiveAccent', '#38bdf8');
+    if (!isCustomColorLocked()) {
+      document.documentElement.style.setProperty('--primary-color', '#38bdf8');
+      if (typeof applyThemeColorState === 'function') applyThemeColorState();
+    }
   }
 }
 // Restore volume from local storage
 audio.volume = getMasterVolume();
 document.getElementById('volSlider').value = getMasterVolume();
+syncMuteIcons();
 
 // Settings Management
 let appSettings = JSON.parse(localStorage.getItem('radioSettings') || '{"tray":true,"startup":false,"onTop":true,"normalizer":false,"sleep":0,"island":false,"islandPinned":false,"hotkeys":true}')
@@ -1017,7 +1046,10 @@ window.windowControls = {
     }
   },
   checkUpdates: async () => {
-    if (isStoreBuild || window.__isStoreBuild) return;
+    if (isStoreBuild || window.__isStoreBuild) {
+      await openMicrosoftStorePage();
+      return;
+    }
     if (!window.__TAURI__ || !window.__TAURI__.updater) return;
     const btn = document.getElementById("checkUpdateBtn");
     if (!btn) return;
@@ -1322,7 +1354,7 @@ function renderTrackHistory() {
 
   if (!trackHistory.length) {
     desc.innerText = "No tracks logged yet";
-    list.innerHTML = "";
+    list.innerHTML = `<div class="stats-empty">No tracks played yet</div>`;
     return;
   }
 
@@ -1471,28 +1503,15 @@ function recordRecentStation(station) {
     stream: station.stream || (station.streams && station.streams[0]?.url) || '',
     streams: station.streams || (station.stream ? [{ url: station.stream }] : [])
   };
-  recentStations = [entry, ...recentStations.filter((r) => r && r.id !== entry.id)].slice(0, 6);
+  recentStations = [entry, ...recentStations.filter((r) => r && r.id !== entry.id)].slice(0, 12);
   try { localStorage.setItem('radioRecentStations', JSON.stringify(recentStations)); } catch {}
   renderRecentStations();
 }
 
 function renderRecentStations() {
-  const bar = document.getElementById('recentStationsBar');
-  if (!bar) return;
-  if (!recentStations.length || searchQuery) {
-    bar.style.display = 'none';
-    bar.innerHTML = '';
-    return;
+  if (viewMode === 'recent' && !isLoadingStations) {
+    load(1, false);
   }
-  bar.style.display = 'flex';
-  bar.innerHTML = `<span class="recent-label">Recent</span>` + recentStations.map((r, i) => {
-    const active = playingRadio && playingRadio.id === r.id;
-    const img = r.logo || fallbackImage;
-    return `<button class="recent-chip${active ? ' active' : ''}" onclick="playRecentStation(${i})" title="${escapeTrackHtml(r.name)}">
-      <img src="${img}" onerror="this.src='${fallbackImage}'" alt="">
-      <span>${escapeTrackHtml(r.name)}</span>
-    </button>`;
-  }).join('');
 }
 
 function playRecentStation(idx) {
@@ -1513,14 +1532,28 @@ function playQuickPreset(slot) {
   showToast(`Preset #${slot}: ${station.name}`);
 }
 
-// --- GENRE / MOOD FILTER ---
+// --- GENRE / MOOD FILTER (Collapsible behind Filter icon button) ---
 let currentGenre = '';
+
+function toggleGenreFilterBar() {
+  const row = document.getElementById('genreFilterRow');
+  const btn = document.getElementById('genreToggleBtn');
+  if (!row) return;
+  const isOpen = !row.classList.toggle('collapsed');
+  if (btn) btn.classList.toggle('open', isOpen);
+}
+
+function syncGenreToggleBtn() {
+  const btn = document.getElementById('genreToggleBtn');
+  if (btn) btn.classList.toggle('active-filter', !!currentGenre);
+}
 
 function selectGenre(genre) {
   currentGenre = genre || '';
   document.querySelectorAll('#genreFilterRow .genre-pill').forEach((btn) => {
     btn.classList.toggle('active', (btn.dataset.genre || '') === currentGenre);
   });
+  syncGenreToggleBtn();
   currentPage = 1;
   load(1, false);
 }
@@ -1555,21 +1588,78 @@ function setMinimizeMode(mode, silent = false) {
   }
 }
 
+let currentSettingsTab = 'appearance';
+function setSettingsTab(tab) {
+  const valid = ['appearance', 'audio', 'general'].includes(tab) ? tab : 'appearance';
+  currentSettingsTab = valid;
+  const map = {
+    appearance: ['setTabAppearance', 'settingsPaneAppearance'],
+    audio: ['setTabAudio', 'settingsPaneAudio'],
+    general: ['setTabGeneral', 'settingsPaneGeneral']
+  };
+  Object.entries(map).forEach(([key, [btnId, paneId]]) => {
+    const btn = document.getElementById(btnId);
+    const pane = document.getElementById(paneId);
+    if (btn) btn.classList.toggle('active', key === valid);
+    if (pane) pane.classList.toggle('active', key === valid);
+  });
+  const sc = document.getElementById('settingsContent');
+  if (sc) sc.scrollTop = 0;
+}
+
 function toggleSettings() {
   const about = document.getElementById("aboutOverlay");
   if (about) about.classList.remove("active");
-  document.getElementById("settingsOverlay").classList.toggle("active");
+  const activity = document.getElementById("activityOverlay");
+  if (activity) activity.classList.remove("active");
+  const overlay = document.getElementById("settingsOverlay");
+  const isNowOpen = overlay.classList.toggle("active");
+  if (isNowOpen) setSettingsTab(currentSettingsTab);
 }
 
 function toggleAbout(forceState) {
   const settings = document.getElementById("settingsOverlay");
   if (settings) settings.classList.remove("active");
+  const activity = document.getElementById("activityOverlay");
+  if (activity) activity.classList.remove("active");
   const about = document.getElementById("aboutOverlay");
   if (!about) return;
   if (typeof forceState === 'boolean') {
     about.classList.toggle("active", forceState);
   } else {
     about.classList.toggle("active");
+  }
+}
+
+let currentActivityTab = 'history';
+function setActivityTab(tab) {
+  currentActivityTab = tab === 'stats' ? 'stats' : 'history';
+  const btnH = document.getElementById('actTabHistory');
+  const btnS = document.getElementById('actTabStats');
+  const paneH = document.getElementById('activityPaneHistory');
+  const paneS = document.getElementById('activityPaneStats');
+  if (btnH) btnH.classList.toggle('active', currentActivityTab === 'history');
+  if (btnS) btnS.classList.toggle('active', currentActivityTab === 'stats');
+  if (paneH) paneH.classList.toggle('active', currentActivityTab === 'history');
+  if (paneS) paneS.classList.toggle('active', currentActivityTab === 'stats');
+  if (currentActivityTab === 'history') {
+    renderTrackHistory();
+  } else if (typeof renderListeningStats === 'function') {
+    renderListeningStats();
+  }
+}
+
+function toggleActivity(forceState, defaultTab) {
+  const settings = document.getElementById("settingsOverlay");
+  if (settings) settings.classList.remove("active");
+  const about = document.getElementById("aboutOverlay");
+  if (about) about.classList.remove("active");
+  const activity = document.getElementById("activityOverlay");
+  if (!activity) return;
+  const next = typeof forceState === 'boolean' ? forceState : !activity.classList.contains("active");
+  activity.classList.toggle("active", next);
+  if (next) {
+    setActivityTab(defaultTab || currentActivityTab || 'history');
   }
 }
 
@@ -1636,8 +1726,39 @@ let isStoreBuild = false;
 let hasAvailableUpdate = false;
 let availableUpdateVersion = null;
 
+const MS_STORE_DEEP_LINK = 'ms-windows-store://pdp/?productid=9NRKJW9Z9RDV';
+const MS_STORE_WEB_URL = 'https://apps.microsoft.com/detail/9NRKJW9Z9RDV';
+const MS_STORE_VERSION_URL = 'https://radio.serat.us/store-version.json';
+
+function compareSemver(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+async function openMicrosoftStorePage() {
+  if (window.__TAURI__ && window.__TAURI__.core) {
+    try {
+      await window.__TAURI__.core.invoke('open_external_url', { url: MS_STORE_DEEP_LINK });
+      return;
+    } catch {
+      try {
+        await window.__TAURI__.core.invoke('open_external_url', { url: MS_STORE_WEB_URL });
+        return;
+      } catch {}
+    }
+  }
+  window.open(MS_STORE_WEB_URL, '_blank', 'noopener');
+}
+
 function setUpdateAvailableState(available, version = null) {
-  if (isStoreBuild) available = false;
   hasAvailableUpdate = !!available;
   availableUpdateVersion = available ? (version || null) : null;
 
@@ -1648,13 +1769,29 @@ function setUpdateAvailableState(available, version = null) {
   if (aboutPill) {
     aboutPill.classList.toggle("active", hasAvailableUpdate);
     if (hasAvailableUpdate) {
-      aboutPill.innerText = availableUpdateVersion ? `★ v${availableUpdateVersion} available` : "★ Update available";
+      if (isStoreBuild) {
+        aboutPill.innerText = availableUpdateVersion
+          ? `★ v${availableUpdateVersion} on Microsoft Store`
+          : "★ Update on Microsoft Store";
+      } else {
+        aboutPill.innerText = availableUpdateVersion
+          ? `★ v${availableUpdateVersion} available`
+          : "★ Update available";
+      }
     }
   }
 
   const btn = document.getElementById("checkUpdateBtn");
   if (btn && hasAvailableUpdate) {
-    btn.innerText = availableUpdateVersion ? `Update to v${availableUpdateVersion}` : "Update available";
+    if (isStoreBuild) {
+      btn.innerText = availableUpdateVersion
+        ? `Update v${availableUpdateVersion} in Microsoft Store`
+        : "Update in Microsoft Store";
+    } else {
+      btn.innerText = availableUpdateVersion
+        ? `Update to v${availableUpdateVersion}`
+        : "Update available";
+    }
   }
 }
 
@@ -1669,19 +1806,45 @@ async function initUpdateChannel() {
   window.__isStoreBuild = isStoreBuild;
 
   if (isStoreBuild) {
-    setUpdateAvailableState(false, null);
     const btn = document.getElementById("checkUpdateBtn");
-    if (btn) {
-      btn.innerText = "Managed by Microsoft Store";
-      btn.disabled = true;
-      btn.style.opacity = "0.75";
-      btn.style.cursor = "default";
+    if (btn && !hasAvailableUpdate) {
+      btn.innerText = "Check in Microsoft Store";
+      btn.disabled = false;
+      btn.style.opacity = "";
+      btn.style.cursor = "pointer";
     }
   }
 }
 
+async function checkStoreUpdatesSilently() {
+  if (!window.__TAURI__ || !window.__TAURI__.app) return;
+  try {
+    const currentVer = await window.__TAURI__.app.getVersion();
+    let data = null;
+    try {
+      const resp = await fetch(`${MS_STORE_VERSION_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      if (resp.ok) data = await resp.json();
+    } catch {
+      if (window.__TAURI__.core) {
+        const bytes = await window.__TAURI__.core.invoke('proxy_get', { url: `${MS_STORE_VERSION_URL}?t=${Date.now()}` });
+        data = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes)));
+      }
+    }
+    if (data && data.version && compareSemver(data.version, currentVer) > 0) {
+      setUpdateAvailableState(true, data.version);
+    } else {
+      setUpdateAvailableState(false, null);
+    }
+  } catch (e) {
+    console.warn("Silent Store update check failed:", e);
+  }
+}
+
 async function checkUpdatesSilently() {
-  if (isStoreBuild || window.__isStoreBuild) return;
+  if (isStoreBuild || window.__isStoreBuild) {
+    await checkStoreUpdatesSilently();
+    return;
+  }
   if (!window.__TAURI__ || !window.__TAURI__.updater) return;
   try {
     const update = await window.__TAURI__.updater.check();
@@ -1781,7 +1944,11 @@ function toggleExpandPlayer(e) {
   }
 
   const player = document.getElementById("mainPlayer");
-  player.classList.toggle("expanded");
+  const isNowExpanded = player.classList.toggle("expanded");
+  document.body.classList.toggle("player-expanded", isNowExpanded);
+  if (typeof refreshSubtitleMarquee === "function") {
+    setTimeout(refreshSubtitleMarquee, 470);
+  }
   if (e) e.stopPropagation();
 }
 
@@ -1807,6 +1974,7 @@ async function toggleCompactMode(enabled) {
     const player = document.getElementById("mainPlayer");
     if (player && player.classList.contains("expanded")) {
       player.classList.remove("expanded");
+      document.body.classList.remove("player-expanded");
       const bg = document.getElementById("expandedBg");
       if (bg) bg.style.backgroundImage = "none";
     }
@@ -1836,26 +2004,37 @@ function updateFavoritesCountBadge() {
   if (badge) badge.innerText = favorites.length;
 }
 
-function setViewMode(favOnly) {
-  showFavoritesOnly = !!favOnly;
+function setViewMode(modeOrBool) {
+  if (modeOrBool === true || modeOrBool === 'favorites') {
+    viewMode = 'favorites';
+  } else if (modeOrBool === 'recent') {
+    viewMode = 'recent';
+  } else {
+    viewMode = 'all';
+  }
+  showFavoritesOnly = viewMode === 'favorites';
+  const isLocal = isLocalListView();
+
   const tabAll = document.getElementById("tabAll");
+  const tabRecent = document.getElementById("tabRecent");
   const tabFav = document.getElementById("tabFav");
-  if (tabAll) tabAll.classList.toggle("active", !showFavoritesOnly);
-  if (tabFav) tabFav.classList.toggle("active", showFavoritesOnly);
+  if (tabAll) tabAll.classList.toggle("active", viewMode === 'all');
+  if (tabRecent) tabRecent.classList.toggle("active", viewMode === 'recent');
+  if (tabFav) tabFav.classList.toggle("active", viewMode === 'favorites');
 
   const cityDropdown = document.getElementById("cityDropdown");
   if (cityDropdown) {
-    cityDropdown.style.opacity = showFavoritesOnly ? "0.45" : "1";
-    cityDropdown.style.pointerEvents = showFavoritesOnly ? "none" : "auto";
+    cityDropdown.style.opacity = isLocal ? "0.45" : "1";
+    cityDropdown.style.pointerEvents = isLocal ? "none" : "auto";
   }
 
   currentPage = 1;
-  hasMoreStations = !showFavoritesOnly;
+  hasMoreStations = !isLocal;
   load(1, false);
 }
 
 function toggleFavoritesMode() {
-  setViewMode(!showFavoritesOnly);
+  setViewMode(viewMode === 'favorites' ? 'all' : 'favorites');
 }
 
 function isFavorite(id) {
@@ -2307,7 +2486,7 @@ async function load(page = 1, append = false) {
     if (isLoadingStations) return;
     isLoadingStations = true;
     currentPage = page;
-    hasMoreStations = !showFavoritesOnly;
+    hasMoreStations = !isLocalListView();
   }
 
   const listEl = document.getElementById("list");
@@ -2335,17 +2514,18 @@ async function load(page = 1, append = false) {
   const prevScrollTop = listEl.scrollTop;
 
   try {
-    if (showFavoritesOnly) {
+    if (isLocalListView()) {
       setOfflineBanner(false);
+      const sourceList = viewMode === 'recent' ? recentStations : favorites;
       const q = (searchQuery || currentGenre || '').toLowerCase();
       const filtered = q
-        ? favorites.filter(f =>
+        ? sourceList.filter(f =>
             f &&
             ((f.name && f.name.toLowerCase().includes(q)) ||
              (f.city && f.city.toLowerCase().includes(q)) ||
              (f.tags && String(f.tags).toLowerCase().includes(q)))
           )
-        : [...favorites];
+        : [...sourceList];
       currentRadios = filtered;
       hasMoreStations = false;
     } else {
@@ -2373,7 +2553,7 @@ async function load(page = 1, append = false) {
       }
     }
 
-    if (showFavoritesOnly) {
+    if (isLocalListView()) {
       renderPage();
     }
   } catch (e) {
@@ -2381,7 +2561,7 @@ async function load(page = 1, append = false) {
     const errMsg = formatErrorMessage(e);
 
     const cacheKey = getStationCacheKey(page, limitPerPage, searchQuery, currentCity);
-    const cached = !showFavoritesOnly ? getStationsFromCache(cacheKey, page, limitPerPage, searchQuery, currentCity) : null;
+    const cached = !isLocalListView() ? getStationsFromCache(cacheKey, page, limitPerPage, searchQuery, currentCity) : null;
 
     if (cached && cached.stations.length > 0) {
       setOfflineBanner(true, "Offline cache");
@@ -2423,7 +2603,7 @@ async function load(page = 1, append = false) {
 }
 
 async function loadMoreStations() {
-  if (showFavoritesOnly || !hasMoreStations || isLoadingStations || isLoadingMore) return;
+  if (isLocalListView() || !hasMoreStations || isLoadingStations || isLoadingMore) return;
   currentPage += 1;
   await load(currentPage, true);
 }
@@ -2443,7 +2623,7 @@ if (stationListEl) {
     if (topBtn) {
       topBtn.classList.toggle("visible", stationListEl.scrollTop > 280);
     }
-    if (showFavoritesOnly || !hasMoreStations || isLoadingStations || isLoadingMore) return;
+    if (isLocalListView() || !hasMoreStations || isLoadingStations || isLoadingMore) return;
     // Prefetch 220px before bottom so next batch is ready seamlessly
     if (stationListEl.scrollTop + stationListEl.clientHeight >= stationListEl.scrollHeight - 220) {
       loadMoreStations();
@@ -2518,7 +2698,7 @@ function createStationNodes(r, isAppended = false) {
 function updateLoadMoreFooter(list) {
   const oldFooter = document.getElementById("loadMoreFooter");
   if (oldFooter) oldFooter.remove();
-  if (showFavoritesOnly || !list) return;
+  if (isLocalListView() || !list) return;
 
   const footer = document.createElement("div");
   footer.className = "load-more-footer";
@@ -2561,18 +2741,23 @@ function renderPage() {
   updateFavoritesCountBadge();
 
   if (!Array.isArray(currentRadios) || currentRadios.length === 0) {
-    list.innerHTML = `<div class="loading">${showFavoritesOnly ? "No favorites yet" : "No stations found"}</div>`;
+    const emptyMsg = viewMode === 'favorites'
+      ? "No favorites yet"
+      : (viewMode === 'recent' ? "No recent stations yet" : "No stations found");
+    list.innerHTML = `<div class="loading">${emptyMsg}</div>`;
     return;
   }
 
-  // Keep stable order when multiple pages are loaded; sort only initial single page / favorites
-  const radiosToRender = (currentPage === 1 || showFavoritesOnly)
-    ? [...currentRadios].filter(r => r && r.id).sort((a, b) => {
-        const sA = stationStatus[a.id] === undefined ? 0.5 : stationStatus[a.id];
-        const sB = stationStatus[b.id] === undefined ? 0.5 : stationStatus[b.id];
-        return sB - sA;
-      })
-    : currentRadios.filter(r => r && r.id);
+  // Keep chronological order for Recent; keep stable order on multi-page; sort initial All / Favorites
+  const radiosToRender = viewMode === 'recent'
+    ? currentRadios.filter(r => r && r.id)
+    : ((currentPage === 1 || showFavoritesOnly)
+        ? [...currentRadios].filter(r => r && r.id).sort((a, b) => {
+            const sA = stationStatus[a.id] === undefined ? 0.5 : stationStatus[a.id];
+            const sB = stationStatus[b.id] === undefined ? 0.5 : stationStatus[b.id];
+            return sB - sA;
+          })
+        : currentRadios.filter(r => r && r.id));
 
   const frag = document.createDocumentFragment();
   radiosToRender.forEach((r) => {
@@ -2778,9 +2963,51 @@ async function updateMediaSession(radio) {
   navigator.mediaSession.setActionHandler("nexttrack", () => next());
 }
 
+function renderMuteIconSvg(size, vol) {
+  if (vol <= 0.001) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`;
+  }
+  if (vol <= 0.5) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>`;
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`;
+}
+
+function syncMuteIcons() {
+  const isMuted = currentVolume <= 0.001;
+  const targets = [
+    { id: 'mainMuteBtn', size: 16 },
+    { id: 'islandMuteBtn', size: 14 },
+    { id: 'topbarMuteBtn', size: 13 }
+  ];
+  targets.forEach(({ id, size }) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.innerHTML = renderMuteIconSvg(size, currentVolume);
+    btn.classList.toggle('muted', isMuted);
+    btn.title = isMuted ? `Unmute (${Math.round(lastNonZeroVolume * 100)}%)` : 'Mute';
+  });
+}
+
+function toggleMute(e) {
+  if (e) e.stopPropagation();
+  if (currentVolume > 0.001) {
+    lastNonZeroVolume = currentVolume;
+    localStorage.setItem('radioLastVolume', String(lastNonZeroVolume));
+    changeVolume(0);
+  } else {
+    const restoreVol = (Number.isFinite(lastNonZeroVolume) && lastNonZeroVolume > 0.01) ? lastNonZeroVolume : 0.8;
+    changeVolume(restoreVol);
+  }
+}
+
 function changeVolume(val) {
   const v = Math.max(0, Math.min(1, parseFloat(val)));
   currentVolume = Number.isFinite(v) ? v : 1;
+  if (currentVolume > 0.001) {
+    lastNonZeroVolume = currentVolume;
+    localStorage.setItem('radioLastVolume', String(lastNonZeroVolume));
+  }
   if (masterGain && audioCtx) {
     masterGain.gain.setValueAtTime(currentVolume, audioCtx.currentTime);
     audio.volume = 1.0;
@@ -2794,6 +3021,7 @@ function changeVolume(val) {
   if (mainVol && mainVol.value != currentVolume) mainVol.value = currentVolume;
   if (islandVol && islandVol.value != currentVolume) islandVol.value = currentVolume;
   if (topbarVol && topbarVol.value != currentVolume) topbarVol.value = currentVolume;
+  syncMuteIcons();
 }
 
 let errorTimeout = null;
@@ -3014,7 +3242,7 @@ async function next(e) {
   const nextIdx = currentIdx + 1;
   if (nextIdx < currentRadios.length) {
     play(nextIdx);
-  } else if (!showFavoritesOnly && hasMoreStations) {
+  } else if (!isLocalListView() && hasMoreStations) {
     await loadMoreStations();
     if (nextIdx < currentRadios.length) {
       play(nextIdx);
@@ -3085,12 +3313,22 @@ function updatePlayerUI() {
     const customBg = localStorage.getItem('customPlayerCover');
     document.getElementById("expandedBg").style.backgroundImage = `url(${customBg || imgSrc})`;
     
-    if (document.getElementById("nowSubtitle").innerText !== "Connecting..." && 
-        !document.getElementById("nowSubtitle").innerText.startsWith("Stream")) {
-      const statusText = isPlaying ? "Live" : "Paused";
-      document.getElementById("nowSubtitle").innerHTML = `<span>${statusText}</span>`;
-      if (isPlaying) {
-        updateTrayMarquee(playingRadio.name, "Live");
+    const subtitleEl = document.getElementById("nowSubtitle");
+    if (subtitleEl) {
+      const activeMetaKey = (isPlaying && lastRenderedMetaKey && lastRenderedMetaKey.startsWith(`${playingRadio.id}::`))
+        ? lastRenderedMetaKey
+        : '';
+      const keepActiveMarquee = !!(activeMetaKey && subtitleEl.dataset.metaKey === activeMetaKey && subtitleEl.querySelector('.marquee-content, .marquee-static'));
+      if (!keepActiveMarquee &&
+          subtitleEl.innerText !== "Connecting..." &&
+          !subtitleEl.innerText.startsWith("Stream")) {
+        const statusText = isPlaying ? "Live" : "Paused";
+        subtitleEl.classList.remove("has-marquee");
+        delete subtitleEl.dataset.metaKey;
+        subtitleEl.innerHTML = `<span>${statusText}</span>`;
+        if (isPlaying) {
+          updateTrayMarquee(playingRadio.name, "Live");
+        }
       }
     }
     
@@ -3143,6 +3381,60 @@ function updatePlayerUI() {
 
 
 let metadataTimeout = null;
+
+function renderSubtitleTrackText(cleanMeta, forceRecheck = false) {
+  const subtitleEl = document.getElementById("nowSubtitle");
+  if (!subtitleEl || !playingRadio || !cleanMeta) return;
+  const metaKey = `${playingRadio.id}::${cleanMeta}`;
+  const safeMeta = escapeTrackHtml(cleanMeta);
+
+  // Measure single-line natural width at current container size
+  const boxW = subtitleEl.clientWidth || 0;
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;pointer-events:none;";
+  probe.textContent = cleanMeta;
+  subtitleEl.appendChild(probe);
+  const textW = probe.offsetWidth;
+  probe.remove();
+
+  const needsScroll = boxW > 0 && textW > boxW + 2;
+  const hasMarqueeNow = !!subtitleEl.querySelector(".marquee-content");
+  const hasStaticNow = !!subtitleEl.querySelector(".marquee-static");
+
+  // Skip DOM replacement if same track AND same scroll/static mode (zero animation reset!)
+  if (subtitleEl.dataset.metaKey === metaKey &&
+      ((needsScroll && hasMarqueeNow) || (!needsScroll && hasStaticNow))) {
+    if (!forceRecheck) return;
+    return;
+  }
+
+  subtitleEl.dataset.metaKey = metaKey;
+  lastRenderedMetaKey = metaKey;
+  lastRenderedMetaText = cleanMeta;
+
+  if (needsScroll) {
+    const itemW = textW + 44;
+    const durSec = Math.max(7, Math.min(32, Math.round((itemW / 34) * 10) / 10));
+    subtitleEl.classList.add("has-marquee");
+    subtitleEl.innerHTML = `<span class="marquee-content" style="animation-duration:${durSec}s"><span class="marquee-item">${safeMeta}</span><span class="marquee-item" aria-hidden="true">${safeMeta}</span></span>`;
+  } else {
+    subtitleEl.classList.remove("has-marquee");
+    subtitleEl.innerHTML = `<span class="marquee-static">${safeMeta}</span>`;
+  }
+}
+
+function refreshSubtitleMarquee() {
+  if (!playingRadio || !isPlaying || !lastRenderedMetaText) return;
+  if (!lastRenderedMetaKey.startsWith(`${playingRadio.id}::`)) return;
+  renderSubtitleTrackText(lastRenderedMetaText, true);
+}
+
+let _marqueeResizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(_marqueeResizeTimer);
+  _marqueeResizeTimer = setTimeout(refreshSubtitleMarquee, 180);
+});
+
 async function pollMetadata() {
 
   if (!playingRadio || !isPlaying) return;
@@ -3150,19 +3442,21 @@ async function pollMetadata() {
   try {
     const meta = await window.__TAURI__.core.invoke('fetch_metadata', { url: playingRadio.stream });
     if (meta && isPlaying) {
-      const displayStr = `${meta} &nbsp;&nbsp;&nbsp;&nbsp; ${meta} &nbsp;&nbsp;&nbsp;&nbsp;`;
-      const subtitleEl = document.getElementById("nowSubtitle");
-      
-      subtitleEl.innerHTML = `<span class="marquee-content">${displayStr}</span>`;
-      
-      updateTrayMarquee(playingRadio.name, meta);
-      syncDynamicIslandUI(meta);
-      if (typeof syncTopBarUI === 'function') syncTopBarUI(meta);
+      const cleanMeta = String(meta).trim();
+      const metaKey = `${playingRadio.id}::${cleanMeta}`;
+      const isNewTrack = lastRenderedMetaKey !== metaKey;
 
-      // Sync with Rust SMTC (Debounced)
-      updateSMTC(meta, playingRadio.name, playingRadio.logo);
-      recordTrackHistory(meta, playingRadio);
+      renderSubtitleTrackText(cleanMeta, false);
 
+      if (isNewTrack) {
+        updateTrayMarquee(playingRadio.name, cleanMeta);
+        syncDynamicIslandUI(cleanMeta);
+        if (typeof syncTopBarUI === 'function') syncTopBarUI(cleanMeta);
+
+        // Sync with Rust SMTC (Debounced)
+        updateSMTC(cleanMeta, playingRadio.name, playingRadio.logo);
+        recordTrackHistory(cleanMeta, playingRadio);
+      }
     }
   } catch (e) {
     // Silently fail if no metadata
@@ -3369,9 +3663,11 @@ function syncAppMenuPopover() {
   const playBtn = document.getElementById('appMenuPlayBtn');
   if (playBtn) {
     playBtn.innerHTML = isPlaying
-      ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg><span>Pause</span>'
-      : '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg><span>Play</span>';
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>';
   }
+
+  if (typeof applyProfileNameUI === 'function') applyProfileNameUI();
 
   const updateTag = document.getElementById('appMenuUpdateTag');
   if (updateTag) {
@@ -3394,6 +3690,11 @@ async function appMenuAction(action) {
     next();
   } else if (action.startsWith('mode:')) {
     await setPlayerMode(action.slice(5));
+  } else if (action === 'activity') {
+    if (getCurrentPlayerMode() !== 'normal') {
+      await setPlayerMode('normal');
+    }
+    toggleActivity(true);
   } else if (action === 'settings') {
     if (getCurrentPlayerMode() !== 'normal') {
       await setPlayerMode('normal');

@@ -57,13 +57,18 @@
 
   <div class="topbar-right">
     <div class="topbar-vol">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+      <button type="button" class="vol-mute-btn" id="topbarMuteBtn" onclick="toggleMute(event)" title="Mute / Unmute">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+      </button>
       <input type="range" class="island-vol-slider" id="topbarVolSlider" min="0" max="1" step="0.05" value="1" oninput="changeVolume(this.value)">
     </div>
     <span class="topbar-clock" id="topbarClock">00:00</span>
-    <button class="topbar-btn app-menu-btn" id="topbarMenuBtn" onclick="openAppMenu(event)" title="Menu">
-      <svg class="menu-hamburger-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
-      <img class="menu-avatar-img" alt="Menu">
+    <button type="button" class="topbar-profile-trigger" id="topbarProfileTrigger" onclick="openAppMenu(event)" title="Menu">
+      <span class="topbar-profile-name" id="topbarProfileName"></span>
+      <span class="topbar-btn app-menu-btn" id="topbarMenuBtn">
+        <svg class="menu-hamburger-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+        <img class="menu-avatar-img" alt="Menu">
+      </span>
     </button>
   </div>
 </div>
@@ -113,7 +118,9 @@
 
     <div class="island-exp-bottom">
       <div class="island-vol">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+        <button type="button" class="vol-mute-btn" id="islandMuteBtn" onclick="toggleMute(event)" title="Mute / Unmute">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+        </button>
         <input type="range" class="island-vol-slider" id="islandVolSlider" min="0" max="1" step="0.05" value="1" oninput="changeVolume(this.value)" onclick="event.stopPropagation()">
       </div>
       <div class="island-controls">
@@ -140,7 +147,7 @@
 <div class="app-shell" id="appShell">
 <div class="header" data-tauri-drag-region>
   <div class="header-title" data-tauri-drag-region>
-    <img src="public/icon-32.png" alt="Icon" style="width: 18px; height: 18px; border-radius: 5px; pointer-events: none;"> Arch Radio
+    <img src="public/icon-128.png" alt="Icon" style="width: 24px; height: 24px; border-radius: 7px; pointer-events: none; flex-shrink: 0;"> Arch Radio
   </div>
   <div class="window-controls">
     <div class="settings-btn-wrapper">
@@ -161,16 +168,22 @@
 
 <!-- THEMED LIQUID GLASS APP MENU -->
 <div class="app-menu-popover" id="appMenuPopover" onclick="event.stopPropagation()">
+  <div class="app-menu-profile">
+    <div class="app-menu-cover" aria-hidden="true"></div>
+    <div class="app-menu-avatar">
+      <img id="appMenuAvatarImg" src="public/icon-128.png" alt="Avatar">
+    </div>
+    <div class="app-menu-name" id="appMenuProfileName">Arch Radio</div>
+  </div>
   <div class="app-menu-transport">
     <button type="button" class="app-menu-tbtn" onclick="appMenuAction('prev')" title="Previous">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
     </button>
     <button type="button" class="app-menu-tbtn app-menu-play" id="appMenuPlayBtn" onclick="appMenuAction('play_pause')" title="Play / Pause">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
-      <span id="appMenuPlayLabel">Play</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
     </button>
     <button type="button" class="app-menu-tbtn" onclick="appMenuAction('next')" title="Next">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
     </button>
   </div>
 
@@ -184,6 +197,10 @@
   </div>
 
   <div class="app-menu-sep"></div>
+  <button type="button" class="app-menu-item" onclick="appMenuAction('activity')">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+    <span>Activity</span>
+  </button>
   <button type="button" class="app-menu-item" onclick="appMenuAction('settings')">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
     <span>Settings</span>
@@ -214,6 +231,9 @@
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
       </button>
     </div>
+    <button class="icon-pill-btn" id="genreToggleBtn" onclick="toggleGenreFilterBar()" title="Filter by Genre">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+    </button>
     <button class="icon-pill-btn" onclick="openRadioMap()" title="Radio Map">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
     </button>
@@ -223,11 +243,11 @@
   </div>
 
   <div class="controls-row">
-    <div class="segmented-control" role="tablist">
-      <button class="seg-btn active" id="tabAll" onclick="setViewMode(false)">All</button>
-      <button class="seg-btn" id="tabFav" onclick="setViewMode(true)">
+    <div class="segmented-control view-segmented" role="tablist">
+      <button class="seg-btn active" id="tabAll" onclick="setViewMode('all')">All</button>
+      <button class="seg-btn" id="tabRecent" onclick="setViewMode('recent')">Recent</button>
+      <button class="seg-btn" id="tabFav" onclick="setViewMode('favorites')" title="Favorites">
         <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
-        <span>Favorites</span>
         <span class="fav-count-badge" id="favCountBadge">0</span>
       </button>
     </div>
@@ -247,7 +267,7 @@
     </div>
   </div>
 
-  <div class="genre-row" id="genreFilterRow" role="group" aria-label="Filter by genre">
+  <div class="genre-row collapsed" id="genreFilterRow" role="group" aria-label="Filter by genre">
     <button class="genre-pill active" data-genre="" onclick="selectGenre('')">All</button>
     <button class="genre-pill" data-genre="pop" onclick="selectGenre('pop')">Pop</button>
     <button class="genre-pill" data-genre="jazz" onclick="selectGenre('jazz')">Jazz</button>
@@ -258,8 +278,6 @@
     <button class="genre-pill" data-genre="80" onclick="selectGenre('80')">80s/90s</button>
     <button class="genre-pill" data-genre="indie" onclick="selectGenre('indie')">Indie</button>
   </div>
-
-  <div class="recent-bar" id="recentStationsBar" style="display: none;"></div>
 </div>
 
 <div class="offline-banner" id="offlineBanner" style="display: none;">
@@ -319,7 +337,9 @@
   <div class="player-controls">
     <div class="volume-control">
       <div class="volume-slider-box">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+        <button type="button" class="vol-mute-btn" id="mainMuteBtn" onclick="toggleMute(event)" title="Mute / Unmute">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+        </button>
         <input type="range" class="volume-slider" id="volSlider" min="0" max="1" step="0.05" value="1" oninput="changeVolume(this.value)" onclick="event.stopPropagation()">
       </div>
       <div class="stream-info" id="streamInfo">
@@ -349,8 +369,17 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
     </button>
   </div>
-  <div class="settings-content">
+  <div class="activity-tabs-wrap">
+    <div class="segmented-control view-segmented" role="tablist">
+      <button type="button" class="seg-btn active" id="setTabAppearance" onclick="setSettingsTab('appearance')">Appearance</button>
+      <button type="button" class="seg-btn" id="setTabAudio" onclick="setSettingsTab('audio')">Audio</button>
+      <button type="button" class="seg-btn" id="setTabGeneral" onclick="setSettingsTab('general')">General</button>
+    </div>
+  </div>
+  <div class="settings-content" id="settingsContent">
+    <div class="settings-pane active" id="settingsPaneAppearance">
     <div class="settings-profile">
+      <div class="settings-profile-cover" aria-hidden="true"></div>
       <button type="button" class="profile-avatar-btn" onclick="selectCustomPlayerPicture(event)" title="Change picture">
         <div class="profile-avatar-img" id="profileAvatarImg">
           <img src="public/icon-128.png" alt="Avatar">
@@ -360,25 +389,51 @@
         </span>
       </button>
       <div class="profile-avatar-name" id="customCoverDesc">Default Avatar</div>
-      <div class="profile-avatar-hint">Replaces menu icon &amp; player cover</div>
+      <input type="text" class="profile-name-input" id="profileNameInput" placeholder="Display name (optional)" maxlength="22" oninput="setCustomProfileName(this.value)" autocomplete="off" spellcheck="false">
       <div class="profile-avatar-actions">
         <button type="button" class="page-btn" onclick="selectCustomPlayerPicture(event)">Choose Photo</button>
         <button type="button" class="page-btn profile-reset-btn" id="settingsResetPicBtn" style="display: none;" onclick="resetCustomPlayerPicture(event)">Reset</button>
       </div>
     </div>
 
-    <div class="setting-section-label">Appearance</div>
-
     <div class="setting-item setting-item-col">
-      <div class="setting-row-top">
+      <div class="setting-row-top" style="width: 100%; display: flex; justify-content: space-between; align-items: center;">
         <div class="setting-text">
           <div class="setting-name">Theme</div>
+          <div class="setting-desc" id="themeColorDesc">Accent · Auto from station</div>
         </div>
       </div>
       <div class="segmented-control theme-segmented" style="margin-top: 6px; width: 100%; box-sizing: border-box;">
         <button class="seg-btn active" id="themeBtnDark" onclick="setAppTheme('dark')">Dark</button>
         <button class="seg-btn" id="themeBtnLight" onclick="setAppTheme('light')">Light</button>
         <button class="seg-btn" id="themeBtnOled" onclick="setAppTheme('oled')">OLED</button>
+      </div>
+      <div class="theme-color-row">
+        <button type="button" class="color-auto-pill active" id="accentBtnAuto" onclick="setAccentAuto()">Auto</button>
+        <div class="color-swatches" id="themeColorSwatches">
+          <button type="button" class="color-swatch" data-color="#38bdf8" style="--sw:#38bdf8" onclick="setCustomThemeColor('#38bdf8')" title="Blue"></button>
+          <button type="button" class="color-swatch" data-color="#ec4899" style="--sw:#ec4899" onclick="setCustomThemeColor('#ec4899')" title="Pink"></button>
+          <button type="button" class="color-swatch" data-color="#f43f5e" style="--sw:#f43f5e" onclick="setCustomThemeColor('#f43f5e')" title="Rose"></button>
+          <button type="button" class="color-swatch" data-color="#8b5cf6" style="--sw:#8b5cf6" onclick="setCustomThemeColor('#8b5cf6')" title="Purple"></button>
+          <button type="button" class="color-swatch" data-color="#10b981" style="--sw:#10b981" onclick="setCustomThemeColor('#10b981')" title="Green"></button>
+          <button type="button" class="color-swatch" data-color="#f59e0b" style="--sw:#f59e0b" onclick="setCustomThemeColor('#f59e0b')" title="Amber"></button>
+        </div>
+        <label class="color-picker-swatch" id="customColorSwatch" title="Custom accent color">
+          <input type="color" id="customColorPicker" value="#ec4899" oninput="setCustomThemeColor(this.value, true)" onchange="setCustomThemeColor(this.value, false)">
+          <span class="color-picker-ring"></span>
+        </label>
+      </div>
+      <div class="appearance-sliders">
+        <div class="appearance-slider-row">
+          <span class="appearance-slider-label">Opacity</span>
+          <input type="range" class="island-vol-slider" id="uiOpacitySlider" min="35" max="100" step="5" value="88" oninput="setUiOpacity(this.value)">
+          <span class="appearance-slider-val" id="uiOpacityVal">88%</span>
+        </div>
+        <div class="appearance-slider-row">
+          <span class="appearance-slider-label">Tint</span>
+          <input type="range" class="island-vol-slider" id="uiTintSlider" min="0" max="100" step="5" value="28" oninput="setUiTint(this.value)">
+          <span class="appearance-slider-val" id="uiTintVal">28%</span>
+        </div>
       </div>
     </div>
 
@@ -399,9 +454,9 @@
         <button class="ambient-pill" id="vizPill_auto" onclick="setVisualizerMode('auto')">Auto</button>
       </div>
     </div>
+    </div><!-- /settingsPaneAppearance -->
 
-    <div class="setting-section-label">Audio</div>
-
+    <div class="settings-pane" id="settingsPaneAudio">
     <div class="setting-item" id="audioOutputSettingItem">
       <div class="setting-text">
         <div class="setting-name">Output Device</div>
@@ -533,7 +588,9 @@
         <span id="ambientVolLabel" style="font-size: 10px; color: var(--text-muted); width: 28px; text-align: right;">35%</span>
       </div>
     </div>
+    </div><!-- /settingsPaneAudio -->
 
+    <div class="settings-pane" id="settingsPaneGeneral">
     <div class="setting-section-label">Timers</div>
 
     <div class="setting-item">
@@ -650,17 +707,6 @@
       </div>
     </div>
 
-    <div class="setting-item setting-item-col">
-      <div class="setting-row-top" style="width: 100%; display: flex; justify-content: space-between; align-items: center;">
-        <div class="setting-text">
-          <div class="setting-name">Track History</div>
-          <div class="setting-desc" id="trackHistoryDesc">No tracks logged yet</div>
-        </div>
-        <button class="page-btn" onclick="clearTrackHistory()" style="font-size: 11px;">Clear</button>
-      </div>
-      <div class="track-history-list" id="trackHistoryList"></div>
-    </div>
-
     <div class="setting-item">
       <div class="setting-text">
         <div class="setting-name">Recordings</div>
@@ -686,18 +732,51 @@
       </div>
       <button class="page-btn" onclick="resetStationStatus()" style="color: #ef4444;">Reset</button>
     </div>
+    </div><!-- /settingsPaneGeneral -->
+  </div>
+</div>
 
-    <div class="setting-item setting-item-col" id="statsSection">
-      <div class="setting-row-top" style="width: 100%; display: flex; justify-content: space-between; align-items: center;">
-        <div class="setting-text">
-          <div class="setting-name">Stats</div>
-          <div class="setting-desc" id="statsSummaryText">0m this week</div>
-        </div>
-        <button class="page-btn" onclick="resetListeningStats()" style="font-size: 10.5px; padding: 4px 8px;">Reset</button>
+<!-- ACTIVITY OVERLAY (HISTORY | STATS) -->
+<div class="settings-overlay activity-overlay" id="activityOverlay">
+  <div class="settings-header" data-tauri-drag-region>
+    <div class="settings-title" data-tauri-drag-region>Activity</div>
+    <button class="win-btn" onclick="toggleActivity(false)" title="Close">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
+
+  <div class="activity-tabs-wrap">
+    <div class="segmented-control view-segmented" role="tablist">
+      <button type="button" class="seg-btn active" id="actTabHistory" onclick="setActivityTab('history')">History</button>
+      <button type="button" class="seg-btn" id="actTabStats" onclick="setActivityTab('stats')">Stats</button>
+    </div>
+  </div>
+
+  <div class="activity-pane active" id="activityPaneHistory">
+    <div class="activity-toolbar">
+      <span class="activity-sub" id="trackHistoryDesc">No tracks logged yet</span>
+      <button type="button" class="page-btn" onclick="clearTrackHistory()" style="font-size: 11px; padding: 4px 10px;">Clear</button>
+    </div>
+    <div class="track-history-list activity-scroll-list" id="trackHistoryList"></div>
+  </div>
+
+  <div class="activity-pane" id="activityPaneStats">
+    <div class="stats-kpi-grid">
+      <div class="stats-kpi-card">
+        <div class="stats-kpi-label">This Week</div>
+        <div class="stats-kpi-val" id="statsWeekVal">0m</div>
       </div>
-      <div class="stats-top-list" id="statsTopList">
-        <div class="stats-empty">No listening history</div>
+      <div class="stats-kpi-card">
+        <div class="stats-kpi-label">All Time</div>
+        <div class="stats-kpi-val" id="statsTotalVal">0m</div>
       </div>
+    </div>
+    <div class="activity-toolbar" style="margin-top: 4px;">
+      <span class="activity-sub" id="statsSummaryText">Top Stations</span>
+      <button type="button" class="page-btn" onclick="resetListeningStats()" style="font-size: 11px; padding: 4px 10px;">Reset</button>
+    </div>
+    <div class="stats-top-list activity-scroll-list" id="statsTopList">
+      <div class="stats-empty">No listening history</div>
     </div>
   </div>
 </div>
@@ -713,7 +792,7 @@
   <div class="about-body">
     <img src="public/icon-128.png" alt="Arch Radio" class="about-logo">
     <div class="about-app-name">Arch Radio</div>
-    <div class="about-version" id="appVersionDisplay">v26.12.52</div>
+    <div class="about-version" id="appVersionDisplay">v26.12.57</div>
     <div class="about-update-pill" id="aboutUpdatePill" onclick="window.windowControls.checkUpdates()">★ Update available</div>
     <div class="about-meta">Codename: Archangel</div>
     <div class="about-meta">Developed by Aksara · MIT License</div>
