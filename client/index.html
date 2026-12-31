@@ -246,6 +246,20 @@
       </div>
     </div>
   </div>
+
+  <div class="genre-row" id="genreFilterRow" role="group" aria-label="Filter by genre">
+    <button class="genre-pill active" data-genre="" onclick="selectGenre('')">All</button>
+    <button class="genre-pill" data-genre="pop" onclick="selectGenre('pop')">Pop</button>
+    <button class="genre-pill" data-genre="jazz" onclick="selectGenre('jazz')">Jazz</button>
+    <button class="genre-pill" data-genre="rock" onclick="selectGenre('rock')">Rock</button>
+    <button class="genre-pill" data-genre="berita" onclick="selectGenre('berita')">Berita</button>
+    <button class="genre-pill" data-genre="dangdut" onclick="selectGenre('dangdut')">Dangdut</button>
+    <button class="genre-pill" data-genre="islam" onclick="selectGenre('islam')">Religi</button>
+    <button class="genre-pill" data-genre="80" onclick="selectGenre('80')">80s/90s</button>
+    <button class="genre-pill" data-genre="indie" onclick="selectGenre('indie')">Indie</button>
+  </div>
+
+  <div class="recent-bar" id="recentStationsBar" style="display: none;"></div>
 </div>
 
 <div class="offline-banner" id="offlineBanner" style="display: none;">
@@ -437,6 +451,20 @@
       </label>
     </div>
 
+    <div class="setting-item setting-item-col" id="duckingSettingRow">
+      <div class="setting-row-top">
+        <div class="setting-text">
+          <div class="setting-name">Smart Audio Ducking</div>
+          <div class="setting-desc" id="duckingDesc">Lower or pause when other apps play audio</div>
+        </div>
+      </div>
+      <div class="segmented-control theme-segmented" style="margin-top: 4px; width: 100%; box-sizing: border-box;">
+        <button class="seg-btn active" id="duckModeOff" onclick="setDuckingMode('off')">Off</button>
+        <button class="seg-btn" id="duckModeDuck" onclick="setDuckingMode('duck')">Duck 15%</button>
+        <button class="seg-btn" id="duckModePause" onclick="setDuckingMode('pause')">Auto-Pause</button>
+      </div>
+    </div>
+
     <div class="setting-item setting-item-col">
       <div class="setting-row-top" style="width: 100%; display: flex; justify-content: space-between; align-items: center;">
         <div class="setting-text">
@@ -594,7 +622,7 @@
     <div class="setting-item">
       <div class="setting-text">
         <div class="setting-name">Global Hotkeys</div>
-        <div class="setting-desc" id="hotkeysDesc">Ctrl+Alt+P, ←/→, R</div>
+        <div class="setting-desc" id="hotkeysDesc">Ctrl+Alt+P, ←/→, R, 1–5</div>
       </div>
       <label class="toggle-switch">
         <input type="checkbox" id="settingHotkeys" onchange="updateSettings()">

@@ -20,7 +20,11 @@ let eqFilters = [];
 let compressor = null;
 let analyser = null;
 let fadeGain = null;
+let duckGain = null;
 let masterGain = null;
+let isAudioDucked = false;
+let pausedByDucking = false;
+let pausedByDuckingAt = 0;
 
 const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const EQ_LABELS = ['32', '64', '125', '250', '500', '1K', '2K', '4K', '8K', '16K'];
@@ -82,6 +86,8 @@ function initAudioGraph() {
     compressor = audioCtx.createDynamicsCompressor();
     fadeGain = audioCtx.createGain();
     fadeGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+    duckGain = audioCtx.createGain();
+    duckGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
     masterGain = audioCtx.createGain();
     masterGain.gain.setValueAtTime(getMasterVolume(), audioCtx.currentTime);
     // Keep media element at unity gain so analyser is 100% pre-fader (volume-independent)
@@ -154,6 +160,7 @@ function updateNormalizerState() {
     analyser.disconnect();
     compressor.disconnect();
     fadeGain.disconnect();
+    if (duckGain) duckGain.disconnect();
     masterGain.disconnect();
 
     let head = source;
@@ -170,7 +177,12 @@ function updateNormalizerState() {
     } else {
       analyser.connect(fadeGain);
     }
-    fadeGain.connect(masterGain);
+    if (duckGain) {
+      fadeGain.connect(duckGain);
+      duckGain.connect(masterGain);
+    } else {
+      fadeGain.connect(masterGain);
+    }
     masterGain.connect(audioCtx.destination);
     applyEQGainsToAudio();
   } catch(err) {
@@ -1067,11 +1079,13 @@ function applySettingsState() {
   if(document.getElementById("settingHotkeys")) document.getElementById("settingHotkeys").checked = settings.hotkeys !== false;
   syncMinimizeModeUI();
   syncStartupSetting();
+  syncDuckingModeUI();
   renderTrackHistory();
+  renderRecentStations();
 
   const hotkeysDesc = document.getElementById("hotkeysDesc");
   if (hotkeysDesc && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) {
-    hotkeysDesc.innerText = "⌘+⌥+P, ←/→, R";
+    hotkeysDesc.innerText = "⌘+⌥+P, ←/→, R, 1–5";
   }
 
   // Toggle topbar-mode & island-mode classes (mutually exclusive)
@@ -1358,6 +1372,159 @@ function clearTrackHistory() {
   showToast("Track history cleared");
 }
 
+// --- SMART AUDIO DUCKING (Windows WASAPI) ---
+function syncDuckingModeUI() {
+  const mode = ['off', 'duck', 'pause'].includes(appSettings.duckingMode) ? appSettings.duckingMode : 'off';
+  const bOff = document.getElementById('duckModeOff');
+  const bDuck = document.getElementById('duckModeDuck');
+  const bPause = document.getElementById('duckModePause');
+  if (bOff) bOff.classList.toggle('active', mode === 'off');
+  if (bDuck) bDuck.classList.toggle('active', mode === 'duck');
+  if (bPause) bPause.classList.toggle('active', mode === 'pause');
+
+  if (window.__TAURI__ && window.__TAURI__.core) {
+    window.__TAURI__.core.invoke('is_audio_ducking_supported').then((supported) => {
+      const row = document.getElementById('duckingSettingRow');
+      if (row) row.style.display = supported ? '' : 'none';
+      if (supported) {
+        window.__TAURI__.core.invoke('set_audio_ducking_monitor', { enabled: mode !== 'off' }).catch(() => {});
+      }
+    }).catch(() => {});
+  }
+}
+
+function setDuckingMode(mode) {
+  const target = ['off', 'duck', 'pause'].includes(mode) ? mode : 'off';
+  appSettings.duckingMode = target;
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  if (target === 'off') {
+    handleAudioDuckState(false);
+  }
+  syncDuckingModeUI();
+  const labels = { off: 'Auto-Ducking Off', duck: 'Auto-Ducking: 15%', pause: 'Auto-Ducking: Auto-Pause' };
+  showToast(labels[target]);
+}
+
+function handleAudioDuckState(ducked) {
+  const mode = ['off', 'duck', 'pause'].includes(appSettings.duckingMode) ? appSettings.duckingMode : 'off';
+  isAudioDucked = !!ducked && mode !== 'off';
+
+  if (audioCtx && duckGain) {
+    const now = audioCtx.currentTime;
+    const targetGain = (isAudioDucked && mode === 'duck') ? 0.15 : 1.0;
+    try {
+      duckGain.gain.setTargetAtTime(targetGain, now, isAudioDucked ? 0.12 : 0.25);
+    } catch {
+      duckGain.gain.value = targetGain;
+    }
+  }
+
+  if (mode === 'pause') {
+    if (isAudioDucked && isPlaying && !audio.paused) {
+      pausedByDucking = true;
+      pausedByDuckingAt = Date.now();
+      audio.pause();
+    } else if (!isAudioDucked && pausedByDucking && !userPausedIntent && playingRadio) {
+      const pausedMs = Date.now() - pausedByDuckingAt;
+      pausedByDucking = false;
+      pausedByDuckingAt = 0;
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      // If paused for >= 25s (e.g. a phone/Zoom call), reconnect fresh to live stream so TCP never stalls
+      if (pausedMs >= 25000) {
+        play(playingRadio.originalRadio || playingRadio, playingRadio.currentStreamIndex || 0);
+      } else {
+        fadeAudioIn(0.28);
+        audio.play().catch(() => {
+          if (!userPausedIntent && playingRadio) {
+            play(playingRadio.originalRadio || playingRadio, playingRadio.currentStreamIndex || 0);
+          }
+        });
+        isPlaying = true;
+        updatePlayerUI();
+      }
+    }
+  } else if (!isAudioDucked && pausedByDucking) {
+    pausedByDucking = false;
+    pausedByDuckingAt = 0;
+  }
+}
+
+// --- RECENTLY PLAYED STATIONS & QUICK PRESETS 1-5 ---
+let recentStations = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem('radioRecentStations') || '[]');
+    return Array.isArray(raw) ? raw.slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+})();
+
+function recordRecentStation(station) {
+  if (!station || !station.id || !station.name) return;
+  const entry = {
+    id: station.id,
+    name: station.name,
+    city: station.city || '',
+    logo: station.logo || '',
+    stream: station.stream || (station.streams && station.streams[0]?.url) || '',
+    streams: station.streams || (station.stream ? [{ url: station.stream }] : [])
+  };
+  recentStations = [entry, ...recentStations.filter((r) => r && r.id !== entry.id)].slice(0, 6);
+  try { localStorage.setItem('radioRecentStations', JSON.stringify(recentStations)); } catch {}
+  renderRecentStations();
+}
+
+function renderRecentStations() {
+  const bar = document.getElementById('recentStationsBar');
+  if (!bar) return;
+  if (!recentStations.length || searchQuery) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+  bar.style.display = 'flex';
+  bar.innerHTML = `<span class="recent-label">Recent</span>` + recentStations.map((r, i) => {
+    const active = playingRadio && playingRadio.id === r.id;
+    const img = r.logo || fallbackImage;
+    return `<button class="recent-chip${active ? ' active' : ''}" onclick="playRecentStation(${i})" title="${escapeTrackHtml(r.name)}">
+      <img src="${img}" onerror="this.src='${fallbackImage}'" alt="">
+      <span>${escapeTrackHtml(r.name)}</span>
+    </button>`;
+  }).join('');
+}
+
+function playRecentStation(idx) {
+  const r = recentStations[idx];
+  if (!r) return;
+  play(r, 0);
+}
+
+function playQuickPreset(slot) {
+  const idx = Number(slot) - 1;
+  if (idx < 0 || idx >= 5) return;
+  if (!Array.isArray(favorites) || !favorites[idx]) {
+    showToast(`Preset #${slot} empty — add to Favorites`);
+    return;
+  }
+  const station = favorites[idx];
+  play(station, 0);
+  showToast(`Preset #${slot}: ${station.name}`);
+}
+
+// --- GENRE / MOOD FILTER ---
+let currentGenre = '';
+
+function selectGenre(genre) {
+  currentGenre = genre || '';
+  document.querySelectorAll('#genreFilterRow .genre-pill').forEach((btn) => {
+    btn.classList.toggle('active', (btn.dataset.genre || '') === currentGenre);
+  });
+  currentPage = 1;
+  load(1, false);
+}
+
 
 function syncMinimizeModeUI() {
   const mode = ['compact', 'island', 'topbar'].includes(appSettings.minimizeMode)
@@ -1548,14 +1715,29 @@ function restoreLastPlayed() {
       const radio = JSON.parse(saved);
       playingRadio = radio;
       isPlaying = false;
-      updatePlayerUI();
+      try {
+        updatePlayerUI();
+      } catch (uiErr) {
+        console.warn("Initial updatePlayerUI warning:", uiErr);
+      }
 
       // Auto-play last selected radio on launch when enabled (default ON)
-      const hasStream = !!(radio.stream || (Array.isArray(radio.streams) && radio.streams.length > 0) || radio.url || radio.url_resolved);
+      const targetRadio = radio.originalRadio
+        ? {
+            ...radio,
+            ...radio.originalRadio,
+            stream: radio.originalRadio.stream || radio.stream,
+            streams: (Array.isArray(radio.originalRadio.streams) && radio.originalRadio.streams.length > 0)
+              ? radio.originalRadio.streams
+              : (Array.isArray(radio.streams) ? radio.streams : [])
+          }
+        : radio;
+      const hasStream = !!(targetRadio.stream || (Array.isArray(targetRadio.streams) && targetRadio.streams.length > 0) || targetRadio.url || targetRadio.url_resolved);
       if (appSettings.autoPlay !== false && hasStream) {
         setTimeout(() => {
-          if (playingRadio && playingRadio.id === radio.id && !isPlaying && audio.paused) {
-            play(radio.originalRadio || radio, radio.currentStreamIndex || 0);
+          if (playingRadio === radio && !isPlaying && audio.paused) {
+            console.log("[AutoPlay] Restoring & playing:", targetRadio.name);
+            play(targetRadio, radio.currentStreamIndex || 0);
           }
         }, 450);
       }
@@ -1731,6 +1913,7 @@ function clearSearch() {
 
 async function executeSearch(query) {
   searchQuery = query;
+  renderRecentStations();
   currentPage = 1;
   await load(currentPage);
 }
@@ -2154,18 +2337,21 @@ async function load(page = 1, append = false) {
   try {
     if (showFavoritesOnly) {
       setOfflineBanner(false);
-      const filtered = searchQuery
+      const q = (searchQuery || currentGenre || '').toLowerCase();
+      const filtered = q
         ? favorites.filter(f =>
             f &&
-            ((f.name && f.name.toLowerCase().includes(searchQuery.toLowerCase())) ||
-             (f.city && f.city.toLowerCase().includes(searchQuery.toLowerCase())))
+            ((f.name && f.name.toLowerCase().includes(q)) ||
+             (f.city && f.city.toLowerCase().includes(q)) ||
+             (f.tags && String(f.tags).toLowerCase().includes(q)))
           )
         : [...favorites];
       currentRadios = filtered;
       hasMoreStations = false;
     } else {
-      const cacheKey = getStationCacheKey(page, limitPerPage, searchQuery, currentCity);
-      const response = await fetchFromAPI(page, limitPerPage, searchQuery);
+      const effectiveQuery = searchQuery || currentGenre || "";
+      const cacheKey = getStationCacheKey(page, limitPerPage, effectiveQuery, currentCity);
+      const response = await fetchFromAPI(page, limitPerPage, effectiveQuery);
       const batch = (response && response.data) || (Array.isArray(response) ? response : []);
       const cleanBatch = Array.isArray(batch) ? batch : [];
 
@@ -2296,6 +2482,10 @@ function createStationNodes(r, isAppended = false) {
     const heartFill = isFav ? 'currentColor' : 'none';
     const heartColor = isFav ? 'var(--heart-color)' : 'currentColor';
     const cityHtml = r.city ? `<div class="item-city-sub">${r.city}</div>` : '';
+    const favSlotIdx = showFavoritesOnly ? favorites.findIndex(f => f && f.id === r.id) : -1;
+    const presetBadgeHtml = (showFavoritesOnly && favSlotIdx >= 0 && favSlotIdx < 5 && sIdx === 0)
+      ? `<span class="preset-slot-badge" title="Quick Preset Ctrl+Alt+${favSlotIdx + 1}">${favSlotIdx + 1}</span>`
+      : '';
 
     const radioJson = JSON.stringify(r).replace(/"/g, '&quot;');
 
@@ -2304,6 +2494,7 @@ function createStationNodes(r, isAppended = false) {
       <div class="item-details">
         <div style="display: flex; align-items: center; gap: 6px;">
           <div class="status-dot ${statusClass}" title="${statusLabel}"></div>
+          ${presetBadgeHtml}
           <div class="item-name">${r.name}${streamLabel}</div>
         </div>
         ${cityHtml}
@@ -2394,12 +2585,13 @@ function renderPage() {
 
 async function play(indexOrRadio, streamIndex = 0) {
   userPausedIntent = false;
+  pausedByDucking = false;
   cancelSmartReconnect();
 
-  // Initialize Web Audio Graph for Normalizer & EQ
+  // Initialize Web Audio Graph for Normalizer & EQ (NEVER await audioCtx.resume() — it hangs forever if suspended!)
   initAudioGraph();
   if (audioCtx && audioCtx.state === 'suspended') {
-    audioCtx.resume();
+    audioCtx.resume().catch(() => {});
   }
 
   // Stop any active recording before switching stations
@@ -2438,7 +2630,8 @@ async function play(indexOrRadio, streamIndex = 0) {
   }
 
   const targetStream = (r.streams && r.streams.length > streamIndex) ? r.streams[streamIndex] : {};
-  let streamUrl = targetStream.url || r.stream;
+  let streamUrl = targetStream.url || r.stream || r.url_resolved || r.url;
+  if (!streamUrl) return;
   
   document.getElementById("nowSubtitle").innerText = "Connecting...";
   
@@ -2450,6 +2643,9 @@ async function play(indexOrRadio, streamIndex = 0) {
   } catch (e) {
     console.warn("Failed to resolve URL, using original:", e);
   }
+
+  const baseOriginal = { ...(r.originalRadio || r) };
+  delete baseOriginal.originalRadio;
 
   playingRadio = {
     id: r.id,
@@ -2463,10 +2659,11 @@ async function play(indexOrRadio, streamIndex = 0) {
     indexOnPage: index,
     bitrate: r.bitrate || targetStream.bitrate,
     codec: r.codec || targetStream.codec,
-    originalRadio: r // Store original for re-resolving if needed
+    originalRadio: baseOriginal // Flat copy without recursive nesting
   };
   
   localStorage.setItem('lastPlayedRadio', JSON.stringify(playingRadio));
+  recordRecentStation(playingRadio);
   
   // Start connection timeout (1 minute for maximum patience)
   clearTimeout(connectionTimeout);
@@ -2512,8 +2709,29 @@ async function play(indexOrRadio, streamIndex = 0) {
     audio.src = finalUrl;
     
     audio.play().then(() => {
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
       updateMediaSession(playingRadio);
     }).catch(e => {
+      if (e && e.name === 'NotAllowedError') {
+        console.warn("Autoplay deferred until first user interaction");
+        isPlaying = false;
+        const sub = document.getElementById("nowSubtitle");
+        if (sub) sub.innerText = "Tap Play to start";
+        updatePlayerUI();
+        const unlockAutoplay = () => {
+          document.removeEventListener('pointerdown', unlockAutoplay);
+          document.removeEventListener('keydown', unlockAutoplay);
+          if (!userPausedIntent && playingRadio && audio.paused) {
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+            audio.play().catch(() => {});
+          }
+        };
+        document.addEventListener('pointerdown', unlockAutoplay, { once: true });
+        document.addEventListener('keydown', unlockAutoplay, { once: true });
+        return;
+      }
       console.error("Play failed, trying original URL as fallback:", e);
       // Fallback to original if trick fails
       if (audio.src !== streamUrl) {
@@ -3061,9 +3279,11 @@ setTimeout(() => {
 
 
 
-// Restore last played immediately on load & start idle visualizer loop so MilkDrop artwork is always visible
-restoreLastPlayed();
-startVisualizer();
+// Restore last played AFTER all top-level declarations (isRecording, lastIslandMeta, etc.) have initialized
+setTimeout(() => {
+  restoreLastPlayed();
+  startVisualizer();
+}, 60);
 
 // Detect distribution channel (Website vs Microsoft Store) immediately
 initUpdateChannel();
@@ -3279,6 +3499,12 @@ if (window.__TAURI__ && window.__TAURI__.event) {
   window.__TAURI__.event.listen('tray-play-pause', () => toggle());
   window.__TAURI__.event.listen('tray-next', () => next());
   window.__TAURI__.event.listen('tray-prev', () => prev());
+  window.__TAURI__.event.listen('tray-preset', (event) => {
+    if (event && event.payload) playQuickPreset(event.payload);
+  });
+  window.__TAURI__.event.listen('audio-duck-state', (event) => {
+    handleAudioDuckState(!!(event && event.payload));
+  });
   window.__TAURI__.event.listen('ctx-set-mode', (event) => {
     setPlayerMode(event.payload);
   });

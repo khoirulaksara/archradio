@@ -8,6 +8,7 @@ pub mod recorder;
 pub mod appbar;
 pub mod presets;
 pub mod thumbbar;
+pub mod ducking;
 
 
 use tauri::{
@@ -1010,6 +1011,11 @@ fn set_global_shortcuts(app: tauri::AppHandle, enabled: bool) -> Result<(), Stri
                 Shortcut::new(Some(mods), Code::ArrowRight),
                 Shortcut::new(Some(mods), Code::ArrowLeft),
                 Shortcut::new(Some(mods), Code::KeyR),
+                Shortcut::new(Some(mods), Code::Digit1),
+                Shortcut::new(Some(mods), Code::Digit2),
+                Shortcut::new(Some(mods), Code::Digit3),
+                Shortcut::new(Some(mods), Code::Digit4),
+                Shortcut::new(Some(mods), Code::Digit5),
             ];
             for sc in shortcuts {
                 // Ignore individual registration failure if another app already claimed a key
@@ -1034,6 +1040,7 @@ fn flush_saved_normal_pos(app: &tauri::AppHandle) {
 }
 
 fn graceful_quit(app: &tauri::AppHandle) {
+    ducking::stop_monitor();
     flush_saved_normal_pos(app);
     hide_picker_window(app);
     appbar::unregister_top_appbar();
@@ -1193,8 +1200,22 @@ fn quit_app(app: tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "windows")]
-    if !is_running_in_msix() {
-        set_aumid();
+    {
+        // Ensure the shared WebView2 environment always permits Auto-Play on Launch
+        // (both in MSI/EXE and Microsoft Store MSIX builds)
+        let extra = "--disable-features=HardwareMediaKeyHandling --autoplay-policy=no-user-gesture-required";
+        match std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
+            Ok(existing) if !existing.contains("--autoplay-policy=no-user-gesture-required") => {
+                std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", format!("{} {}", existing, extra));
+            }
+            Err(_) => {
+                std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", extra);
+            }
+            _ => {}
+        }
+        if !is_running_in_msix() {
+            set_aumid();
+        }
     }
     
     let builder = tauri::Builder::default()
@@ -1271,6 +1292,8 @@ pub fn run() {
             get_autostart_enabled,
             set_autostart_enabled,
             open_external_url,
+            ducking::set_audio_ducking_monitor,
+            ducking::is_audio_ducking_supported,
             quit_app
         ])
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -1329,6 +1352,16 @@ pub fn run() {
                                         let _ = window.set_focus();
                                     }
                                 }
+                            } else if shortcut.matches(mods, Code::Digit1) {
+                                let _ = app.emit("tray-preset", 1u8);
+                            } else if shortcut.matches(mods, Code::Digit2) {
+                                let _ = app.emit("tray-preset", 2u8);
+                            } else if shortcut.matches(mods, Code::Digit3) {
+                                let _ = app.emit("tray-preset", 3u8);
+                            } else if shortcut.matches(mods, Code::Digit4) {
+                                let _ = app.emit("tray-preset", 4u8);
+                            } else if shortcut.matches(mods, Code::Digit5) {
+                                let _ = app.emit("tray-preset", 5u8);
                             }
                         })
                         .build(),

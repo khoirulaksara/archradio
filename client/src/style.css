@@ -2916,6 +2916,138 @@
     color: #0f172a;
   }
 
+  /* Genre / Mood Pills & Recently Played Strip */
+  .genre-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    padding: 2px 0;
+    scrollbar-width: none;
+  }
+  .genre-row::-webkit-scrollbar { display: none; }
+
+  .genre-pill {
+    flex-shrink: 0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+
+  .genre-pill:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--text-main);
+  }
+
+  .genre-pill.active {
+    background: color-mix(in srgb, var(--primary-color) 28%, rgba(255, 255, 255, 0.12));
+    border-color: color-mix(in srgb, var(--primary-color) 65%, rgba(255, 255, 255, 0.25));
+    color: #fff;
+  }
+
+  body.theme-light .genre-pill {
+    border-color: rgba(15, 23, 42, 0.12);
+    background: rgba(15, 23, 42, 0.05);
+    color: #475569;
+  }
+
+  body.theme-light .genre-pill.active {
+    background: var(--primary-color);
+    border-color: transparent;
+    color: #fff;
+  }
+
+  .recent-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 2px 0 1px;
+    scrollbar-width: none;
+  }
+  .recent-bar::-webkit-scrollbar { display: none; }
+
+  .recent-label {
+    flex-shrink: 0;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    opacity: 0.65;
+    margin-right: 2px;
+  }
+
+  .recent-chip {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 126px;
+    padding: 3px 8px 3px 4px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.055);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+
+  .recent-chip:hover {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .recent-chip.active {
+    border-color: color-mix(in srgb, var(--primary-color) 65%, transparent);
+    background: color-mix(in srgb, var(--primary-color) 22%, rgba(255, 255, 255, 0.08));
+  }
+
+  .recent-chip img {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .recent-chip span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  body.theme-light .recent-chip {
+    border-color: rgba(15, 23, 42, 0.12);
+    background: rgba(15, 23, 42, 0.05);
+    color: #0f172a;
+  }
+
+  .preset-slot-badge {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 18%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary-color) 42%, transparent);
+  }
+
   .alarm-controls-row {
     display: flex;
     align-items: center;

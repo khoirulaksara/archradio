@@ -2,6 +2,13 @@
 
 All notable changes to **Arch Radio** are documented here.
 
+## v26.12.56 (2026-12-31)
+- **Smart Audio Ducking / Auto-Pause (Windows WASAPI)**: Automatically detects audible output from other apps (Zoom, Meet, YouTube, Discord, Spotify, etc.) while excluding Arch Radio's own WebView2 process tree. Supports `Off`, `Duck 15%` (smooth volume ramp), and `Auto-Pause` (auto-resumes after ~2s of silence, reconnecting fresh to live stream after long calls ≥25s).
+- **Recently Played & Quick Presets `1–5`**: Added a horizontal Recently Played station strip above the station list, numbered `1`–`5` preset badges in Favorites, and global hotkeys `Ctrl+Alt+1..5` (`⌘+⌥+1..5` on macOS) for instant switching.
+- **Genre / Mood Filter**: Added quick scrollable genre pills (`All`, `Pop`, `Jazz`, `Rock`, `Berita`, `Dangdut`, `Religi`, `80s/90s`, `Indie`) across All Stations and Favorites.
+- **Auto-Play on Launch Reliability Fix**: Fixed startup JavaScript TDZ race (`isRecording` / `lastIslandMeta` referenced before initialization in `restoreLastPlayed()`), removed blocking `await audioCtx.resume()`, and set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` in Rust so cold-launch auto-play works reliably in both Website and Microsoft Store MSIX builds.
+- **Refreshed Screenshots & Landing Page**: Updated `docs/assets` and regenerated `1920×1080` widescreen showcase graphics (`showcase-01..04.webp`) and Microsoft Store screenshots.
+
 ## v26.12.55 (2026-12-28)
 - **10-Band Graphic Equalizer & Presets**: Added real-time Web Audio `BiquadFilterNode` 10-band EQ (`32Hz`–`16kHz`) with 10 tuned presets (`Flat`, `Radio / Vocal`, `Bass Boost`, `Pop`, `Rock`, `Jazz`, `Acoustic`, `Electronic`, `Loudness`, `Treble`), live SVG response curve, toggle, Reset, and `localStorage` persistence in Settings → Audio.
 - **Smart Auto-Reconnect**: Added automatic exponential backoff reconnection (`2s → 4s → 8s → 12s → 20s`) on stream drops plus automatic recovery on `online` network events, configurable via Settings → Audio → Auto-Reconnect.

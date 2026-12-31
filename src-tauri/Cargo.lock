@@ -86,7 +86,7 @@ dependencies = [
 
 [[package]]
 name = "archradio"
-version = "26.12.55"
+version = "26.12.56"
 dependencies = [
  "log",
  "reqwest 0.12.28",
