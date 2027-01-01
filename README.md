@@ -8,11 +8,11 @@ Desktop radio player for Indonesian stations on **Windows** and **macOS**, built
   </a>
 </p>
 
-[![Latest Release](https://img.shields.io/github/v/release/khoirulaksara/archradio?style=flat-square&color=38bdf8)](https://github.com/khoirulaksara/archradio/releases/latest)
-[![Website](https://img.shields.io/badge/website-radio.serat.us-818cf8?style=flat-square)](https://radio.serat.us)
-[![License: MIT](https://img.shields.io/badge/license-MIT-4ade80?style=flat-square)](LICENSE)
-[![Support on Saweria](https://img.shields.io/badge/support-Saweria-f59e0b?style=flat-square)](https://saweria.co/khoirulaksara)
-[![Support on PayPal](https://img.shields.io/badge/support-PayPal-0070ba?style=flat-square)](https://paypal.me/gonzsky)
+[![Latest Release](https://img.shields.io/github/v/release/khoirulaksara/archradio?style=flat-square&logo=github&logoColor=white&color=38bdf8)](https://github.com/khoirulaksara/archradio/releases/latest)
+[![Website](https://img.shields.io/badge/website-radio.serat.us-818cf8?style=flat-square&logo=githubpages&logoColor=white)](https://radio.serat.us)
+[![License: MIT](https://img.shields.io/badge/license-MIT-4ade80?style=flat-square&logo=opensourceinitiative&logoColor=white)](LICENSE)
+[![Support on Saweria](https://img.shields.io/badge/support-Saweria-f59e0b?style=flat-square&logo=buymeacoffee&logoColor=white)](https://saweria.co/khoirulaksara)
+[![Support on PayPal](https://img.shields.io/badge/support-PayPal-0070ba?style=flat-square&logo=paypal&logoColor=white)](https://paypal.me/gonzsky)
 
 ## Features
 
