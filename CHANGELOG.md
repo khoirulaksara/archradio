@@ -2,6 +2,12 @@
 
 All notable changes to **Arch Radio** are documented here.
 
+## v26.12.58 (2027-01-01)
+- **Discord Rich Presence (Pure Rust IPC)**: Added lightweight cross-platform Discord IPC (`src-tauri/src/discord_rpc.rs`, zero extra crates) displaying live `Listening to Arch Radio` status with Spotify-style smart `Song Title / Artist / Station · City` formatting, live station artwork + Arch Radio mini badge, elapsed timer, and a clickable **Get Arch Radio** profile button. Toggleable in Settings → General.
+- **Sound Effects — Spatial Wide & Vintage FM**: Added pure Web Audio API `Off | Spatial Wide | Vintage FM` modes in Settings → Audio — featuring a Mid-Side stereo widener with subtle room air (`Spatial Wide`) and a warm analog FM broadcast curve with `WaveShaperNode` soft saturation (`Vintage FM`).
+- **Native Track-Change OS Notifications**: Added optional **Track Notifications** toggle in Settings → General to notify when the playing song changes (with deduplication), plus native Windows Toast API (`ToastNotificationManager` + HKCU AUMID registration / MSIX native identity) so notifications always display **Arch Radio** with the official app icon across dev, Portable, MSI, and Microsoft Store builds.
+- **Support Development Links**: Added subtle **Saweria** and **PayPal** support buttons in About, website footer, README badges, and `.github/FUNDING.yml`.
+
 ## v26.12.57 (2026-12-31)
 - **macOS-Style Accent Color, Opacity & Tint Controls**: Added `Auto` + 6 quick swatches + custom color picker for Accent Color, plus global **Opacity (`35%–100%`)** and **Tint (`0%–100%`)** sliders synced across Dark, Light, OLED, Normal, Single Player, Top Bar, Dynamic Island, Popovers, and Station Picker. Also improved Light theme toggle switch and range slider contrast.
 - **Dedicated Activity Page (`History | Stats`) & Tabbed Settings (`Appearance | Audio | General`)**: Moved Track History and Listening Stats into a clean new **Activity** overlay accessible from the App Menu (with weekly/all-time KPI cards & Top 8 stations), and organized Settings into 3 crisp tabs to eliminate long scrolling.

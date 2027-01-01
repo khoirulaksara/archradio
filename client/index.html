@@ -573,6 +573,20 @@
     <div class="setting-item setting-item-col">
       <div class="setting-row-top">
         <div class="setting-text">
+          <div class="setting-name">Sound Effect</div>
+          <div class="setting-desc" id="audioEffectDesc">Clean studio bypass</div>
+        </div>
+      </div>
+      <div class="segmented-control theme-segmented" style="margin-top: 4px; width: 100%; box-sizing: border-box;">
+        <button class="seg-btn active" id="fxModeOff" onclick="setAudioEffect('off')">Off</button>
+        <button class="seg-btn" id="fxModeSpatial" onclick="setAudioEffect('spatial')">Spatial Wide</button>
+        <button class="seg-btn" id="fxModeVintage" onclick="setAudioEffect('vintage')">Vintage FM</button>
+      </div>
+    </div>
+
+    <div class="setting-item setting-item-col">
+      <div class="setting-row-top">
+        <div class="setting-text">
           <div class="setting-name">Ambient</div>
         </div>
       </div>
@@ -687,6 +701,28 @@
       </label>
     </div>
 
+    <div class="setting-item">
+      <div class="setting-text">
+        <div class="setting-name">Track Notifications</div>
+        <div class="setting-desc">Notify when song changes</div>
+      </div>
+      <label class="toggle-switch">
+        <input type="checkbox" id="settingTrackNotify" onchange="updateSettings()">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="setting-item">
+      <div class="setting-text">
+        <div class="setting-name">Discord Rich Presence</div>
+        <div class="setting-desc" id="discordRpcDesc">Show playing station on Discord</div>
+      </div>
+      <label class="toggle-switch">
+        <input type="checkbox" id="settingDiscordRpc" onchange="updateSettings()">
+        <span class="slider"></span>
+      </label>
+    </div>
+
     <div class="setting-section-label">Data</div>
 
     <div class="setting-item setting-item-col">
@@ -792,7 +828,7 @@
   <div class="about-body">
     <img src="public/icon-128.png" alt="Arch Radio" class="about-logo">
     <div class="about-app-name">Arch Radio</div>
-    <div class="about-version" id="appVersionDisplay">v26.12.57</div>
+    <div class="about-version" id="appVersionDisplay">v26.12.58</div>
     <div class="about-update-pill" id="aboutUpdatePill" onclick="window.windowControls.checkUpdates()">★ Update available</div>
     <div class="about-meta">Codename: Archangel</div>
     <div class="about-meta">Developed by Aksara · MIT License</div>

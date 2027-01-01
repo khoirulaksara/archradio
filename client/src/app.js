@@ -21,6 +21,13 @@ let connectionTimeout = null;
 let audioCtx = null;
 let source = null;
 let eqFilters = [];
+let fxSpatialIn = null;
+let fxSpatialOut = null;
+let fxVintageIn = null;
+let fxVintageOut = null;
+let lastNotifiedTrackKey = '';
+let lastDiscordSentKey = '';
+let discordSessionStartSec = Math.floor(Date.now() / 1000);
 let compressor = null;
 let analyser = null;
 let fadeGain = null;
@@ -92,6 +99,58 @@ function initAudioGraph() {
       filter.gain.setValueAtTime(eqState.enabled ? eqState.gains[idx] : 0, audioCtx.currentTime);
       return filter;
     });
+    // Setup Spatial Wide (Mid-Side Stereo Widener + subtle stereo room air)
+    fxSpatialIn = audioCtx.createGain();
+    fxSpatialOut = audioCtx.createGain();
+    fxSpatialOut.gain.setValueAtTime(0.95, audioCtx.currentTime);
+    const spSplit = audioCtx.createChannelSplitter(2);
+    const spMerge = audioCtx.createChannelMerger(2);
+    const spLL = audioCtx.createGain(); spLL.gain.value = 1.18;
+    const spRL = audioCtx.createGain(); spRL.gain.value = -0.28;
+    const spRR = audioCtx.createGain(); spRR.gain.value = 1.18;
+    const spLR = audioCtx.createGain(); spLR.gain.value = -0.28;
+    const spDelayL = audioCtx.createDelay(0.05); spDelayL.delayTime.value = 0.014;
+    const spDelayR = audioCtx.createDelay(0.05); spDelayR.delayTime.value = 0.019;
+    const spAirHPF = audioCtx.createBiquadFilter();
+    spAirHPF.type = 'highpass'; spAirHPF.frequency.value = 340;
+    const spAirGainL = audioCtx.createGain(); spAirGainL.gain.value = 0.13;
+    const spAirGainR = audioCtx.createGain(); spAirGainR.gain.value = 0.13;
+    fxSpatialIn.connect(spSplit);
+    spSplit.connect(spLL, 0); spLL.connect(spMerge, 0, 0);
+    spSplit.connect(spRL, 1); spRL.connect(spMerge, 0, 0);
+    spSplit.connect(spRR, 1); spRR.connect(spMerge, 0, 1);
+    spSplit.connect(spLR, 0); spLR.connect(spMerge, 0, 1);
+    // Subtle cross-channel room shimmer (high-passed so bass stays tight & centered)
+    spSplit.connect(spAirHPF, 0);
+    spAirHPF.connect(spDelayL); spDelayL.connect(spAirGainL); spAirGainL.connect(spMerge, 0, 1);
+    spSplit.connect(spDelayR, 1); spDelayR.connect(spAirGainR); spAirGainR.connect(spMerge, 0, 0);
+    spMerge.connect(fxSpatialOut);
+
+    // Setup Vintage FM (Warm analog broadcast curve + gentle tube/FM soft saturation)
+    fxVintageIn = audioCtx.createBiquadFilter();
+    fxVintageIn.type = 'highpass'; fxVintageIn.frequency.value = 85; fxVintageIn.Q.value = 0.7;
+    const fmWarm = audioCtx.createBiquadFilter();
+    fmWarm.type = 'lowshelf'; fmWarm.frequency.value = 180; fmWarm.gain.value = 3.2;
+    const fmPres = audioCtx.createBiquadFilter();
+    fmPres.type = 'peaking'; fmPres.frequency.value = 2900; fmPres.Q.value = 1.1; fmPres.gain.value = 2.4;
+    const fmRoll = audioCtx.createBiquadFilter();
+    fmRoll.type = 'lowpass'; fmRoll.frequency.value = 11500; fmRoll.Q.value = 0.65;
+    const fmShape = audioCtx.createWaveShaper();
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) {
+      const x = (i * 2) / 1024 - 1;
+      curve[i] = Math.tanh(x * 1.38) / Math.tanh(1.38);
+    }
+    fmShape.curve = curve;
+    fmShape.oversample = '2x';
+    fxVintageOut = audioCtx.createGain();
+    fxVintageOut.gain.setValueAtTime(0.92, audioCtx.currentTime);
+    fxVintageIn.connect(fmWarm);
+    fmWarm.connect(fmPres);
+    fmPres.connect(fmRoll);
+    fmRoll.connect(fmShape);
+    fmShape.connect(fxVintageOut);
+
     compressor = audioCtx.createDynamicsCompressor();
     fadeGain = audioCtx.createGain();
     fadeGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
@@ -166,6 +225,8 @@ function updateNormalizerState() {
   try {
     source.disconnect();
     eqFilters.forEach((f) => { try { f.disconnect(); } catch {} });
+    if (fxSpatialOut) { try { fxSpatialOut.disconnect(); } catch {} }
+    if (fxVintageOut) { try { fxVintageOut.disconnect(); } catch {} }
     analyser.disconnect();
     compressor.disconnect();
     fadeGain.disconnect();
@@ -178,6 +239,14 @@ function updateNormalizerState() {
         head.connect(eqFilters[i]);
         head = eqFilters[i];
       }
+    }
+    const fxMode = appSettings.audioEffect || 'off';
+    if (fxMode === 'spatial' && fxSpatialIn && fxSpatialOut) {
+      head.connect(fxSpatialIn);
+      head = fxSpatialOut;
+    } else if (fxMode === 'vintage' && fxVintageIn && fxVintageOut) {
+      head.connect(fxVintageIn);
+      head = fxVintageOut;
     }
     head.connect(analyser);
     if (appSettings.normalizer) {
@@ -1109,6 +1178,10 @@ function applySettingsState() {
   if(document.getElementById("settingIsland")) document.getElementById("settingIsland").checked = !!settings.island;
   if(document.getElementById("settingTopbar")) document.getElementById("settingTopbar").checked = !!settings.topbar;
   if(document.getElementById("settingHotkeys")) document.getElementById("settingHotkeys").checked = settings.hotkeys !== false;
+  if(document.getElementById("settingTrackNotify")) document.getElementById("settingTrackNotify").checked = !!settings.trackNotify;
+  if(document.getElementById("settingDiscordRpc")) document.getElementById("settingDiscordRpc").checked = !!settings.discordRpc;
+  syncAudioEffectUI();
+  syncDiscordRpcUI();
   syncMinimizeModeUI();
   syncStartupSetting();
   syncDuckingModeUI();
@@ -1191,12 +1264,138 @@ function updateSettings() {
     sleep: appSettings.sleep,
     audioOutputId: appSettings.audioOutputId || 'default',
     audioOutputLabel: appSettings.audioOutputLabel || 'Default',
-    hotkeys: document.getElementById("settingHotkeys") ? document.getElementById("settingHotkeys").checked : true
+    hotkeys: document.getElementById("settingHotkeys") ? document.getElementById("settingHotkeys").checked : true,
+    trackNotify: document.getElementById("settingTrackNotify") ? document.getElementById("settingTrackNotify").checked : false,
+    discordRpc: document.getElementById("settingDiscordRpc") ? document.getElementById("settingDiscordRpc").checked : false
   };
 
   localStorage.setItem('radioSettings', JSON.stringify(appSettings));
   applySettingsState();
+  syncDiscordPresence(true);
   showToast("Saved");
+}
+
+// --- AUDIO EFFECTS (SPATIAL WIDE & VINTAGE FM) ---
+function syncAudioEffectUI() {
+  const mode = ['off', 'spatial', 'vintage'].includes(appSettings.audioEffect) ? appSettings.audioEffect : 'off';
+  const bOff = document.getElementById('fxModeOff');
+  const bSp = document.getElementById('fxModeSpatial');
+  const bVm = document.getElementById('fxModeVintage');
+  if (bOff) bOff.classList.toggle('active', mode === 'off');
+  if (bSp) bSp.classList.toggle('active', mode === 'spatial');
+  if (bVm) bVm.classList.toggle('active', mode === 'vintage');
+  const desc = document.getElementById('audioEffectDesc');
+  if (desc) {
+    const map = {
+      off: 'Clean studio bypass',
+      spatial: 'Mid-Side stereo widener & subtle room air',
+      vintage: 'Warm analog FM broadcast tone'
+    };
+    desc.innerText = map[mode];
+  }
+}
+
+function setAudioEffect(mode) {
+  const valid = ['off', 'spatial', 'vintage'].includes(mode) ? mode : 'off';
+  appSettings.audioEffect = valid;
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  syncAudioEffectUI();
+  updateNormalizerState();
+  const labels = { off: 'Sound Effect Off', spatial: 'Spatial Wide', vintage: 'Vintage FM' };
+  showToast(labels[valid]);
+}
+
+// --- DISCORD RICH PRESENCE ---
+function syncDiscordRpcUI() {
+  const enabled = !!appSettings.discordRpc;
+  const desc = document.getElementById('discordRpcDesc');
+  if (desc) {
+    desc.innerText = enabled
+      ? 'Active when Discord is running'
+      : 'Show playing station on Discord';
+  }
+}
+
+function syncDiscordPresence(force = false, liveTrack = null) {
+  if (!window.__TAURI__ || !window.__TAURI__.core) return;
+  const enabled = !!appSettings.discordRpc;
+  if (!enabled || !isPlaying || !playingRadio) {
+    if (force || lastDiscordSentKey !== 'CLEAR') {
+      lastDiscordSentKey = 'CLEAR';
+      window.__TAURI__.core.invoke('set_discord_rpc', {
+        enabled: false,
+        clientId: null,
+        details: '',
+        state: '',
+        largeImage: null,
+        largeText: null,
+        startTimestamp: null
+      }).catch(() => {});
+    }
+    return;
+  }
+
+  const track = (typeof liveTrack === 'string' && liveTrack.trim())
+    ? liveTrack.trim()
+    : ((lastRenderedMetaKey && lastRenderedMetaKey.startsWith(`${playingRadio.id}::`) && lastRenderedMetaText) ? lastRenderedMetaText : '');
+  const stationLine = playingRadio.city ? `${playingRadio.name} · ${playingRadio.city}` : playingRadio.name;
+
+  let details = playingRadio.name.slice(0, 120);
+  let state = playingRadio.city ? `Live Radio · ${playingRadio.city}` : 'Live Radio';
+  let largeText = null;
+
+  if (track) {
+    const splitMatch = track.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+    if (splitMatch && splitMatch[1].trim().length >= 2 && splitMatch[2].trim().length >= 2) {
+      // Spotify-style Listening layout: Bold Song Title -> Artist -> Station · City
+      details = splitMatch[2].trim().slice(0, 120);
+      state = splitMatch[1].trim().slice(0, 120);
+      largeText = stationLine.slice(0, 120);
+    } else {
+      details = track.slice(0, 120);
+      state = stationLine.slice(0, 120);
+      largeText = null;
+    }
+  }
+
+  const logoUrl = (playingRadio.logo && /^https:\/\//i.test(playingRadio.logo)) ? playingRadio.logo : null;
+  const key = `${playingRadio.id}|${details}|${state}|${largeText || ''}|${logoUrl || ''}`;
+
+  if (!force && key === lastDiscordSentKey) return;
+  if (!lastDiscordSentKey || !lastDiscordSentKey.startsWith(`${playingRadio.id}|`)) {
+    discordSessionStartSec = Math.floor(Date.now() / 1000);
+  }
+  lastDiscordSentKey = key;
+
+  window.__TAURI__.core.invoke('set_discord_rpc', {
+    enabled: true,
+    clientId: null,
+    details,
+    state,
+    largeImage: logoUrl,
+    largeText,
+    startTimestamp: discordSessionStartSec
+  }).catch(() => {});
+}
+
+// --- TRACK CHANGE OS NOTIFICATION ---
+function maybeNotifyTrackChange(station, cleanMeta) {
+  if (!appSettings.trackNotify || !station || !cleanMeta) return;
+  const low = cleanMeta.trim().toLowerCase();
+  if (low.length < 3) return;
+  if (['live', 'paused', 'connecting...', 'buffering...', 'streaming'].includes(low)) return;
+  if (station.name && low === station.name.trim().toLowerCase()) return;
+
+  const key = `${station.id}::${cleanMeta}`;
+  if (key === lastNotifiedTrackKey) return;
+  lastNotifiedTrackKey = key;
+
+  if (window.__TAURI__ && window.__TAURI__.core) {
+    window.__TAURI__.core.invoke('send_os_notification', {
+      title: station.name || 'Arch Radio',
+      body: cleanMeta
+    }).catch(() => {});
+  }
 }
 
 // --- LAUNCH AT STARTUP ---
@@ -3388,6 +3587,7 @@ function updatePlayerUI() {
   }
   syncDynamicIslandUI();
   if (typeof syncTopBarUI === 'function') syncTopBarUI();
+  syncDiscordPresence(false);
 
   // Poll metadata with a slight delay if it's the first time
   clearTimeout(metadataTimeout);
@@ -3471,6 +3671,8 @@ async function pollMetadata() {
         // Sync with Rust SMTC (Debounced)
         updateSMTC(cleanMeta, playingRadio.name, playingRadio.logo);
         recordTrackHistory(cleanMeta, playingRadio);
+        maybeNotifyTrackChange(playingRadio, cleanMeta);
+        syncDiscordPresence(false, cleanMeta);
       }
     }
   } catch (e) {
@@ -3594,8 +3796,16 @@ setTimeout(() => {
   startVisualizer();
 }, 60);
 
-// Detect distribution channel (Website vs Microsoft Store) immediately
+// Detect distribution channel (Website vs Microsoft Store) & Discord RPC capability
 initUpdateChannel();
+if (window.__TAURI__ && window.__TAURI__.core) {
+  window.__TAURI__.core.invoke('has_builtin_discord_client_id')
+    .then((hasId) => {
+      window.__hasBuiltinDiscordClientId = !!hasId;
+      syncDiscordRpcUI();
+    })
+    .catch(() => {});
+}
 
 // Init Updater - check silently on startup (skipped automatically on Store builds)
 setTimeout(async () => {

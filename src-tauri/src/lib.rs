@@ -9,6 +9,7 @@ pub mod appbar;
 pub mod presets;
 pub mod thumbbar;
 pub mod ducking;
+pub mod discord_rpc;
 
 
 use tauri::{
@@ -990,8 +991,94 @@ fn global_shortcut_modifiers() -> tauri_plugin_global_shortcut::Modifiers {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+#[cfg(target_os = "windows")]
+fn ensure_windows_aumid_registered(app: &tauri::AppHandle) {
+    use std::sync::Once;
+    static REG_ONCE: Once = Once::new();
+    REG_ONCE.call_once(|| {
+        if is_running_in_msix() {
+            return;
+        }
+        use windows::core::PCWSTR;
+        use windows::Win32::System::Registry::{
+            RegCloseKey, RegCreateKeyW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, REG_SZ,
+        };
+
+        let mut icon_path_str = String::new();
+        if let Ok(dir) = app.path().app_local_data_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            let icon_path = dir.join("archradio-notif.png");
+            if !icon_path.exists() {
+                let _ = std::fs::write(&icon_path, include_bytes!("../icons/128x128.png"));
+            }
+            icon_path_str = icon_path.to_string_lossy().into_owned();
+        }
+
+        let to_wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+        let subkey = to_wide(r"Software\Classes\AppUserModelId\com.radio.arch");
+        let mut hkey = HKEY::default();
+        unsafe {
+            if RegCreateKeyW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()), &mut hkey).is_ok() {
+                let set_str = |name: &str, val: &str| {
+                    let wn = to_wide(name);
+                    let wv = to_wide(val);
+                    let bytes = std::slice::from_raw_parts(wv.as_ptr() as *const u8, wv.len() * 2);
+                    let _ = RegSetValueExW(hkey, PCWSTR(wn.as_ptr()), 0, REG_SZ, Some(bytes));
+                };
+                set_str("DisplayName", "Arch Radio");
+                set_str("IconBackgroundColor", "FF0C1222");
+                if !icon_path_str.is_empty() {
+                    set_str("IconUri", &icon_path_str);
+                }
+                let _ = RegCloseKey(hkey);
+            }
+        }
+    });
+}
+
 #[tauri::command]
 fn send_os_notification(app: tauri::AppHandle, title: String, body: String) {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::core::HSTRING;
+        use windows::Data::Xml::Dom::XmlDocument;
+        use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+
+        ensure_windows_aumid_registered(&app);
+
+        let xml_str = format!(
+            r#"<toast><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual></toast>"#,
+            xml_escape(&title),
+            xml_escape(&body)
+        );
+
+        let sent = (|| -> windows::core::Result<()> {
+            let doc = XmlDocument::new()?;
+            doc.LoadXml(&HSTRING::from(xml_str))?;
+            let toast = ToastNotification::CreateToastNotification(&doc)?;
+            let notifier = if is_running_in_msix() {
+                ToastNotificationManager::CreateToastNotifier()?
+            } else {
+                ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from("com.radio.arch"))?
+            };
+            notifier.Show(&toast)?;
+            Ok(())
+        })();
+
+        if sent.is_ok() {
+            return;
+        }
+    }
+
     use tauri_plugin_notification::NotificationExt;
     let _ = app.notification().builder().title(title).body(body).show();
 }
@@ -1041,6 +1128,7 @@ fn flush_saved_normal_pos(app: &tauri::AppHandle) {
 
 fn graceful_quit(app: &tauri::AppHandle) {
     ducking::stop_monitor();
+    discord_rpc::clear_presence();
     flush_saved_normal_pos(app);
     hide_picker_window(app);
     appbar::unregister_top_appbar();
@@ -1294,6 +1382,8 @@ pub fn run() {
             open_external_url,
             ducking::set_audio_ducking_monitor,
             ducking::is_audio_ducking_supported,
+            discord_rpc::set_discord_rpc,
+            discord_rpc::has_builtin_discord_client_id,
             quit_app
         ])
         .on_menu_event(|app, event| match event.id.as_ref() {
