@@ -1790,11 +1790,94 @@
     margin-top: 6px;
   }
 
+  .about-actions {
+    margin-top: 16px;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
   .about-update-btn {
-    margin-top: 22px;
-    height: 36px;
+    margin-top: 0;
+    height: 34px;
     min-width: 170px;
     justify-content: center;
+  }
+
+  .about-support-label {
+    margin-top: 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    opacity: 0.78;
+  }
+
+  .about-support-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .about-support-btn {
+    width: 100%;
+    height: 30px;
+    border-radius: 12px;
+    border: 1px solid rgba(251, 191, 36, 0.28);
+    background: linear-gradient(180deg, rgba(251, 191, 36, 0.14) 0%, rgba(245, 158, 11, 0.06) 100%);
+    color: #fde68a;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.2s ease;
+  }
+
+  .about-support-btn:hover {
+    background: linear-gradient(180deg, rgba(251, 191, 36, 0.24) 0%, rgba(245, 158, 11, 0.12) 100%);
+    border-color: rgba(251, 191, 36, 0.50);
+    transform: translateY(-1px);
+  }
+
+  .about-support-btn.paypal {
+    border-color: rgba(56, 189, 248, 0.28);
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.14) 0%, rgba(14, 165, 233, 0.06) 100%);
+    color: #bae6fd;
+  }
+
+  .about-support-btn.paypal:hover {
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.24) 0%, rgba(14, 165, 233, 0.12) 100%);
+    border-color: rgba(56, 189, 248, 0.52);
+  }
+
+  body.theme-light .about-support-btn {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(217, 119, 6, 0.28);
+    color: #b45309;
+  }
+
+  body.theme-light .about-support-btn:hover {
+    background: rgba(245, 158, 11, 0.20);
+    border-color: rgba(217, 119, 6, 0.45);
+  }
+
+  body.theme-light .about-support-btn.paypal {
+    background: rgba(2, 132, 199, 0.10);
+    border-color: rgba(2, 132, 199, 0.26);
+    color: #0369a1;
+  }
+
+  body.theme-light .about-support-btn.paypal:hover {
+    background: rgba(2, 132, 199, 0.18);
+    border-color: rgba(2, 132, 199, 0.45);
   }
 
   .expanded-player .now-title {

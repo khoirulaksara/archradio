@@ -1729,6 +1729,21 @@ let availableUpdateVersion = null;
 const MS_STORE_DEEP_LINK = 'ms-windows-store://pdp/?productid=9NRKJW9Z9RDV';
 const MS_STORE_WEB_URL = 'https://apps.microsoft.com/detail/9NRKJW9Z9RDV';
 const MS_STORE_VERSION_URL = 'https://radio.serat.us/store-version.json';
+const SUPPORT_URLS = {
+  saweria: 'https://saweria.co/khoirulaksara',
+  paypal: 'https://paypal.me/gonzsky'
+};
+
+async function openSupportLink(provider = 'saweria') {
+  const url = SUPPORT_URLS[provider] || SUPPORT_URLS.saweria;
+  if (window.__TAURI__ && window.__TAURI__.core) {
+    try {
+      await window.__TAURI__.core.invoke('open_external_url', { url });
+      return;
+    } catch {}
+  }
+  window.open(url, '_blank', 'noopener');
+}
 
 function compareSemver(a, b) {
   const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
