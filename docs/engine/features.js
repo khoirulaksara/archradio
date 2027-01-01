@@ -456,26 +456,205 @@ setInterval(() => {
 // ==========================================
 // 6. THEME SWITCHER (DARK / LIGHT / OLED)
 // ==========================================
-function setAppTheme(theme, silent = false) {
-  const valid = ['dark', 'light', 'oled'].includes(theme) ? theme : 'dark';
-  appSettings.theme = valid;
-  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+function parseHexRgb(hex) {
+  const clean = String(hex || '').trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return { r: 236, g: 72, b: 153 };
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
 
-  document.body.classList.remove('theme-light', 'theme-oled');
-  if (valid === 'light') document.body.classList.add('theme-light');
-  if (valid === 'oled') document.body.classList.add('theme-oled');
+function getRelativeLuminance(hex) {
+  const { r, g, b } = parseHexRgb(hex);
+  const toLin = (c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+}
+
+function computeReadableAccent(hex, onLightSurface) {
+  const { r, g, b } = parseHexRgb(hex);
+  const lum = getRelativeLuminance(hex);
+  if (onLightSurface && lum > 0.42) {
+    const factor = lum > 0.72 ? 0.48 : 0.62;
+    return `rgb(${Math.round(r * factor)}, ${Math.round(g * factor)}, ${Math.round(b * factor)})`;
+  }
+  if (!onLightSurface && lum < 0.08) {
+    const lift = (c) => Math.min(255, Math.round(c + (255 - c) * 0.42));
+    return `rgb(${lift(r)}, ${lift(g)}, ${lift(b)})`;
+  }
+  return hex;
+}
+
+function parseColorRgb(colorStr) {
+  const s = String(colorStr || '').trim();
+  const rgbMatch = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    return {
+      r: Math.min(255, parseInt(rgbMatch[1], 10)),
+      g: Math.min(255, parseInt(rgbMatch[2], 10)),
+      b: Math.min(255, parseInt(rgbMatch[3], 10))
+    };
+  }
+  return parseHexRgb(s);
+}
+
+function applyThemeColorState() {
+  // Gracefully migrate legacy 'custom' theme value to Dark/Light while preserving chosen accent color
+  if (appSettings.theme === 'custom') {
+    appSettings.theme = appSettings.customBase === 'light' ? 'light' : 'dark';
+    appSettings.accentMode = 'custom';
+    localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  }
+  if (localStorage.getItem('customThemeBg')) {
+    localStorage.removeItem('customThemeBg');
+  }
+
+  const theme = ['dark', 'light', 'oled'].includes(appSettings.theme) ? appSettings.theme : 'dark';
+  const customHex = /^#[0-9a-fA-F]{6}$/.test(appSettings.customColor || '') ? appSettings.customColor : '#ec4899';
+  const accentMode = appSettings.accentMode === 'custom' ? 'custom' : 'auto';
+  const onLightSurface = theme === 'light';
+  const uiOpacity = Math.max(35, Math.min(100, Number(appSettings.uiOpacity ?? 88)));
+  const uiTint = Math.max(0, Math.min(100, Number(appSettings.uiTint ?? 28)));
+
+  document.body.classList.remove('theme-light', 'theme-oled', 'theme-custom', 'has-custom-bg');
+  if (theme === 'light') {
+    document.body.classList.add('theme-light');
+  } else if (theme === 'oled') {
+    document.body.classList.add('theme-oled');
+  }
+
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--custom-theme-color', customHex);
+
+  let activeAccentColor = '#38bdf8';
+  if (accentMode === 'custom') {
+    activeAccentColor = computeReadableAccent(customHex, onLightSurface);
+    rootStyle.setProperty('--primary-color', activeAccentColor);
+  } else if (typeof window._lastStationAccentColor === 'string' && window._lastStationAccentColor) {
+    activeAccentColor = window._lastStationAccentColor;
+    rootStyle.setProperty('--primary-color', activeAccentColor);
+  }
+
+  // Global macOS Liquid Glass surface tokens (pure JS rgba — reliable across Dark, Light, OLED)
+  const { r: ar, g: ag, b: ab } = parseColorRgb(accentMode === 'custom' ? customHex : activeAccentColor);
+  const baseHi = theme === 'light' ? [248, 251, 255] : (theme === 'oled' ? [6, 8, 14] : [18, 24, 38]);
+  const baseLo = theme === 'light' ? [234, 240, 252] : (theme === 'oled' ? [2, 4, 8] : [11, 15, 26]);
+  const tintK = (uiTint / 100) * (theme === 'light' ? 0.22 : (theme === 'oled' ? 0.18 : 0.28));
+  const lerp = (a, c, k) => Math.round(a + (c - a) * k);
+  const hiR = lerp(baseHi[0], ar, tintK), hiG = lerp(baseHi[1], ag, tintK), hiB = lerp(baseHi[2], ab, tintK);
+  const loR = lerp(baseLo[0], ar, tintK * 0.85), loG = lerp(baseLo[1], ag, tintK * 0.85), loB = lerp(baseLo[2], ab, tintK * 0.85);
+
+  const shellA = Number((uiOpacity / 100).toFixed(3));
+  const panelA = Number(Math.min(1, shellA + 0.06).toFixed(3));
+  const barA = Number(Math.min(1, shellA + 0.04).toFixed(3));
+  const dockA = Number(Math.min(0.96, shellA * 0.90).toFixed(3));
+  const glowA = Number(((uiTint / 100) * (theme === 'light' ? 0.32 : 0.44)).toFixed(3));
+
+  rootStyle.setProperty('--ui-shell-hi', `rgba(${hiR}, ${hiG}, ${hiB}, ${shellA})`);
+  rootStyle.setProperty('--ui-shell-lo', `rgba(${loR}, ${loG}, ${loB}, ${shellA})`);
+  rootStyle.setProperty('--ui-panel-hi', `rgba(${hiR}, ${hiG}, ${hiB}, ${panelA})`);
+  rootStyle.setProperty('--ui-panel-lo', `rgba(${loR}, ${loG}, ${loB}, ${panelA})`);
+  rootStyle.setProperty('--ui-bar-hi', `rgba(${hiR}, ${hiG}, ${hiB}, ${barA})`);
+  rootStyle.setProperty('--ui-bar-lo', `rgba(${loR}, ${loG}, ${loB}, ${barA})`);
+  rootStyle.setProperty('--ui-dock-bg', `rgba(${loR}, ${loG}, ${loB}, ${dockA})`);
+  rootStyle.setProperty('--ui-expanded-bg', `rgba(6, 8, 16, ${Math.max(0.42, shellA).toFixed(3)})`);
+  rootStyle.setProperty('--ui-glow', `rgba(${ar}, ${ag}, ${ab}, ${glowA})`);
+  rootStyle.setProperty('--ui-island-glow-op', (uiTint / 100).toFixed(2));
 
   const btnDark = document.getElementById('themeBtnDark');
   const btnLight = document.getElementById('themeBtnLight');
   const btnOled = document.getElementById('themeBtnOled');
-  if (btnDark) btnDark.classList.toggle('active', valid === 'dark');
-  if (btnLight) btnLight.classList.toggle('active', valid === 'light');
-  if (btnOled) btnOled.classList.toggle('active', valid === 'oled');
+  if (btnDark) btnDark.classList.toggle('active', theme === 'dark');
+  if (btnLight) btnLight.classList.toggle('active', theme === 'light');
+  if (btnOled) btnOled.classList.toggle('active', theme === 'oled');
+
+  const opSlider = document.getElementById('uiOpacitySlider');
+  const opVal = document.getElementById('uiOpacityVal');
+  if (opSlider) opSlider.value = String(uiOpacity);
+  if (opVal) opVal.innerText = `${uiOpacity}%`;
+
+  const tintSlider = document.getElementById('uiTintSlider');
+  const tintVal = document.getElementById('uiTintVal');
+  if (tintSlider) tintSlider.value = String(uiTint);
+  if (tintVal) tintVal.innerText = `${uiTint}%`;
+
+  const autoBtn = document.getElementById('accentBtnAuto');
+  if (autoBtn) autoBtn.classList.toggle('active', accentMode === 'auto');
+
+  const picker = document.getElementById('customColorPicker');
+  if (picker && picker.value.toLowerCase() !== customHex.toLowerCase()) {
+    picker.value = customHex;
+  }
+
+  let matchedSwatch = false;
+  document.querySelectorAll('#themeColorSwatches .color-swatch').forEach((sw) => {
+    const isMatch = accentMode === 'custom' && (sw.dataset.color || '').toLowerCase() === customHex.toLowerCase();
+    sw.classList.toggle('active', isMatch);
+    if (isMatch) matchedSwatch = true;
+  });
+
+  const pickerSwatch = document.getElementById('customColorSwatch');
+  if (pickerSwatch) {
+    pickerSwatch.classList.toggle('active', accentMode === 'custom' && !matchedSwatch);
+  }
+
+  const desc = document.getElementById('themeColorDesc');
+  if (desc) {
+    desc.innerText = accentMode === 'custom'
+      ? `Accent · ${customHex.toUpperCase()}`
+      : 'Accent · Auto from station';
+  }
+}
+
+function setUiOpacity(val) {
+  const pct = Math.max(35, Math.min(100, parseInt(val, 10) || 88));
+  appSettings.uiOpacity = pct;
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  applyThemeColorState();
+}
+
+function setUiTint(val) {
+  const pct = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+  appSettings.uiTint = pct;
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  applyThemeColorState();
+}
+
+function setAppTheme(theme, silent = false) {
+  const valid = ['dark', 'light', 'oled'].includes(theme) ? theme : 'dark';
+  appSettings.theme = valid;
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  applyThemeColorState();
 
   if (!silent) {
     const names = { dark: 'Dark', light: 'Light', oled: 'OLED' };
     showToast(names[valid]);
   }
+}
+
+function setCustomThemeColor(hex, isLiveInput = false) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex || '')) return;
+  appSettings.customColor = hex.toLowerCase();
+  appSettings.accentMode = 'custom';
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  applyThemeColorState();
+  if (!isLiveInput) {
+    showToast(`Accent ${hex.toUpperCase()}`);
+  }
+}
+
+function setAccentAuto() {
+  appSettings.accentMode = 'auto';
+  localStorage.setItem('radioSettings', JSON.stringify(appSettings));
+  applyThemeColorState();
+  if (typeof updateAccentColor === 'function' && playingRadio) {
+    updateAccentColor(playingRadio.logo);
+  }
+  showToast('Auto accent');
 }
 
 // ==========================================
@@ -520,19 +699,26 @@ function formatDurationShort(sec) {
 
 function renderListeningStats() {
   const summaryEl = document.getElementById('statsSummaryText');
+  const weekEl = document.getElementById('statsWeekVal');
+  const totalEl = document.getElementById('statsTotalVal');
   const listEl = document.getElementById('statsTopList');
-  if (!summaryEl || !listEl) return;
+  if (!listEl) return;
 
   const stats = loadListeningStats();
-  summaryEl.innerText = `${formatDurationShort(stats.weeklySeconds)} this week • ${formatDurationShort(stats.totalSeconds)} total`;
+  if (weekEl) weekEl.innerText = formatDurationShort(stats.weeklySeconds);
+  if (totalEl) totalEl.innerText = formatDurationShort(stats.totalSeconds);
 
   const topStations = Object.values(stats.stations)
     .filter((s) => s && s.id && s.seconds > 0)
     .sort((a, b) => b.seconds - a.seconds)
-    .slice(0, 3);
+    .slice(0, 8);
+
+  if (summaryEl) {
+    summaryEl.innerText = topStations.length > 0 ? `Top ${topStations.length} stations` : 'Top stations';
+  }
 
   if (topStations.length === 0) {
-    listEl.innerHTML = `<div class="stats-empty">No listening history</div>`;
+    listEl.innerHTML = `<div class="stats-empty">No listening history yet</div>`;
     return;
   }
 
@@ -549,7 +735,7 @@ function renderListeningStats() {
     `;
     row.onclick = () => {
       if (st.stream || (st.streams && st.streams.length)) {
-        toggleSettings();
+        if (typeof toggleActivity === 'function') toggleActivity(false);
         play(st);
       }
     };
@@ -1028,6 +1214,11 @@ function parseMilkPreset(content) {
     shapes,
     waves,
     silhouette: (raw.sSilhouette || '').toLowerCase().trim(),
+    silhouetteLayer: parseInt(raw.bSilhouette ?? '0', 10) === 1,
+    silhouetteType: (raw.sSilhouetteType || 'anime_alluring').toLowerCase().trim(),
+    silhouetteScale: clampNum(raw.fSilhouetteScale, 0.35, 2.2, 1.0),
+    silhouetteGlow: clampNum(raw.fSilhouetteGlow, 0.0, 2.0, 0.85),
+    silhouetteAudioReact: clampNum(raw.fSilhouetteAudioReact, 0.0, 1.5, 0.45),
     imageFile: (raw.sImage || '').trim(),
     imageScale: clampNum(raw.fImageScale, 0.15, 1.15, 0.64),
     imageAlpha: clampNum(raw.fImageAlpha, 0.1, 1.0, 0.96),
@@ -1141,7 +1332,7 @@ function parseMilkPreset(content) {
       parseInt(raw.bInfinityMirror || '0', 10) === 1 || parseInt(raw.bCaustics || '0', 10) === 1 ||
       parseInt(raw.bTesla || '0', 10) === 1 || parseInt(raw.bMagicCircle || '0', 10) === 1 ||
       parseInt(raw.bFog || '0', 10) === 1 || parseInt(raw.bLiquidDrip || '0', 10) === 1 ||
-      parseInt(raw.bLiquidWave || '0', 10) === 1 || !!raw.sText ||
+      parseInt(raw.bLiquidWave || '0', 10) === 1 || parseInt(raw.bSilhouette || '0', 10) === 1 || !!raw.sText ||
       parseInt(raw.bScanlines || '0', 10) === 1 || parseInt(raw.bChromatic || '0', 10) === 1 ||
       parseInt(raw.bBloom || '0', 10) === 1 || parseInt(raw.bPixelate || '0', 10) === 1 ||
       parseInt(raw.bSolarize || '0', 10) === 1
@@ -3832,6 +4023,216 @@ function drawModularStageLayers(bufCtx, bw, bh, cx, cy, imgX, imgY, footY, drawW
     }
     bufCtx.restore();
   }
+
+  // 44. Artistic Neon Line-Art Anime Silhouette (bSilhouette=1, sSilhouetteType=anime_alluring)
+  if (p.silhouetteLayer && match('bSilhouette')) {
+    drawAnimeSilhouetteLayer(bufCtx, bw, bh, cx, cy, p, pal, bass, mid, treble, t, kick);
+  }
+}
+
+const ANIME_ALLURING_OUTER = [[-0.0478,-0.44],[-0.0306,-0.4388],[-0.0133,-0.4325],[-0.0013,-0.4155],[0.0057,-0.4],[0.0462,-0.3746],[0.0624,-0.3605],[0.068,-0.3481],[0.069,-0.3387],[0.0654,-0.3215],[0.0617,-0.3154],[0.0511,-0.3058],[0.0401,-0.2839],[0.0401,-0.2729],[0.046,-0.2511],[0.0431,-0.2484],[0.0307,-0.2461],[0.0282,-0.2374],[0.0237,-0.2292],[0.0171,-0.2243],[0.0116,-0.2102],[0.0055,-0.2066],[-0.0008,-0.2061],[-0.0353,-0.222],[-0.0494,-0.2163],[-0.0566,-0.2086],[-0.0584,-0.2039],[-0.054,-0.1963],[-0.0415,-0.1897],[-0.0323,-0.182],[-0.0222,-0.1632],[-0.0118,-0.1523],[0.0775,-0.0843],[0.0848,-0.0723],[0.0801,-0.0457],[0.0723,-0.0285],[0.0634,-0.0196],[0.0446,-0.0121],[0.0401,-0.0065],[0.0399,0.017],[0.0337,0.0734],[0.0349,0.1047],[0.0624,0.1549],[0.0901,0.1956],[0.1073,0.2054],[0.1512,0.2228],[0.1722,0.2394],[0.1669,0.2402],[0.1657,0.2442],[0.1841,0.2628],[0.2248,0.283],[0.2468,0.2976],[0.2842,0.3303],[0.2931,0.3444],[0.2983,0.3601],[0.2983,0.393],[0.2917,0.4103],[0.2873,0.4165],[0.2781,0.4238],[0.2515,0.4379],[0.2233,0.44],[0.1904,0.4352],[0.1512,0.4261],[0.1199,0.4259],[0.0133,0.4243],[-0.0274,0.4212],[-0.0619,0.4212],[-0.0854,0.4243],[-0.1308,0.4243],[-0.1684,0.4181],[-0.2233,0.4181],[-0.2405,0.4212],[-0.2546,0.4209],[-0.2642,0.4302],[-0.2664,0.4289],[-0.2684,0.4212],[-0.2926,0.3742],[-0.2938,0.3664],[-0.2919,0.357],[-0.2983,0.3491],[-0.2931,0.3288],[-0.2825,0.3131],[-0.2662,0.2818],[-0.2513,0.1893],[-0.24,0.1376],[-0.2337,0.1188],[-0.2144,0.0765],[-0.2109,0.064],[-0.2106,0.0138],[-0.2027,-0.0567],[-0.1921,-0.1178],[-0.1904,-0.1569],[-0.1918,-0.1695],[-0.1859,-0.1851],[-0.1851,-0.1961],[-0.1789,-0.2086],[-0.1688,-0.2181],[-0.1649,-0.2353],[-0.1535,-0.2494],[-0.1522,-0.2776],[-0.1484,-0.2853],[-0.1368,-0.298],[-0.1319,-0.3199],[-0.1223,-0.3324],[-0.1162,-0.3606],[-0.1124,-0.3685],[-0.0993,-0.3888],[-0.0877,-0.3998],[-0.0842,-0.4108],[-0.0754,-0.4263],[-0.0572,-0.437]];
+const ANIME_ALLURING_HOLES = [
+  [[-0.1308,-0.0132],[-0.1251,-0.0034],[-0.1121,0.0405],[-0.1106,0.0718],[-0.1172,0.0906],[-0.1247,0.1016],[-0.1402,0.1172],[-0.1669,0.1354],[-0.1687,0.1329],[-0.1617,0.1173],[-0.1512,0.0918],[-0.1482,0.0969],[-0.1471,0.1109],[-0.1449,0.1119],[-0.1388,0.1092],[-0.1329,0.0953],[-0.1278,0.075],[-0.1318,0.0608],[-0.1309,0.0499],[-0.136,0.0405],[-0.1371,0.0185]],
+  [[-0.214,0.2594],[-0.2064,0.2802],[-0.1946,0.3006],[-0.1618,0.3349],[-0.1747,0.344],[-0.1967,0.355],[-0.2076,0.3599],[-0.2107,0.357],[-0.2077,0.3366],[-0.2217,0.2896],[-0.2169,0.263]],
+  [[0.0243,0.1795],[0.0606,0.216],[0.0587,0.2185],[0.0384,0.2143],[0.0062,0.208]]
+];
+
+function drawAnimeSilhouetteLayer(bufCtx, bw, bh, cx, cy, p, pal, bass, mid, treble, t, kick) {
+  const userScale = clampNum(p.silhouetteScale, 0.35, 2.2, 1.0);
+  const glow = clampNum(p.silhouetteGlow, 0.0, 2.0, 0.85);
+  const react = clampNum(p.silhouetteAudioReact, 0.0, 1.5, 0.45);
+  const spd = p.particleSpeed || 1.0;
+
+  // Proportional sizing across portrait (340x580), landscape (16:9), and mini surfaces
+  const baseSize = Math.min(bh * 0.88, bw * 0.88) * userScale;
+  if (baseSize < 12) return;
+
+  const breath = 1 + Math.sin(t * 1.05) * 0.006 + (bass * 0.028 + kick * 0.022) * react;
+  const S = baseSize * breath;
+  const lw = Math.max(0.42, S / 255);
+  const driftY = Math.sin(t * 0.82 * spd) * (S * 0.009);
+  const driftX = Math.cos(t * 0.58 * spd) * (S * 0.004);
+
+  // Luminous ocean-cyan palette harmonized from wave_r/g/b + sPalette
+  const wR = Math.round(clampNum(p.waveR, 0, 1, 0.18) * 255);
+  const wG = Math.round(clampNum(p.waveG, 0, 1, 0.78) * 255);
+  const wB = Math.round(clampNum(p.waveB, 0, 1, 1.0) * 255);
+  const waveRgb = `${wR}, ${wG}, ${wB}`;
+  const coreRgb = `${Math.min(255, Math.round(wR + (255 - wR) * 0.78))}, ${Math.min(255, Math.round(wG + (255 - wG) * 0.78))}, ${Math.min(255, Math.round(wB + (255 - wB) * 0.78))}`;
+  const primaryHue = pal.primaryHue;
+  const secondaryHue = pal.secondaryHue;
+
+  const energy = Math.min(1.0, (bass * 0.75 + mid * 0.65 + kick * 0.60) * react);
+  const glowBoost = Math.min(1.6, glow * (0.86 + energy * 0.54));
+
+  // Smooth Catmull-Rom closed curve sampler
+  const sampleClosedCurve = (pts, subs = 4) => {
+    const n = pts.length;
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[(i - 1 + n) % n];
+      const p1 = pts[i];
+      const p2 = pts[(i + 1) % n];
+      const p3 = pts[(i + 2) % n];
+      for (let s = 0; s < subs; s++) {
+        const u = s / subs;
+        const u2 = u * u;
+        const u3 = u2 * u;
+        const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * u + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * u2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * u3);
+        const y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * u + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * u2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * u3);
+        out.push([x * S, y * S]);
+      }
+    }
+    return out;
+  };
+
+  // Outward normal-offset contour with gentle audio-reactive underwater wave ripple
+  const offsetClosedContour = (curve, dist, rippleAmp, ripplePhase) => {
+    const n = curve.length;
+    const out = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const prevP = curve[(i - 1 + n) % n];
+      const nextP = curve[(i + 1) % n];
+      const dx = nextP[0] - prevP[0];
+      const dy = nextP[1] - prevP[1];
+      const mag = Math.hypot(dx, dy) || 1;
+      const nx = dy / mag;
+      const ny = -dx / mag;
+      const wave = Math.sin((i / n) * Math.PI * 10 - t * 2.1 * spd + ripplePhase) * rippleAmp;
+      const d = dist + wave;
+      out[i] = [curve[i][0] + nx * d, curve[i][1] + ny * d];
+    }
+    return out;
+  };
+
+  const traceClosed = (pts) => {
+    if (!pts || pts.length < 3) return;
+    bufCtx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      bufCtx.lineTo(pts[i][0], pts[i][1]);
+    }
+    bufCtx.closePath();
+  };
+
+  const outerCurve = sampleClosedCurve(ANIME_ALLURING_OUTER, 3);
+  const holeCurves = ANIME_ALLURING_HOLES.map((h) => sampleClosedCurve(h, 3));
+
+  bufCtx.save();
+  bufCtx.translate(cx + driftX, cy + driftY);
+  bufCtx.lineCap = 'round';
+  bufCtx.lineJoin = 'round';
+
+  // 0. Ultra-subtle dark-abyssal translucent interior veil (evenodd preserves open transparent cutouts!)
+  // Gives clean depth over bright caustics/flowField without looking like a flat solid sticker
+  bufCtx.save();
+  bufCtx.globalCompositeOperation = 'source-over';
+  bufCtx.beginPath();
+  traceClosed(outerCurve);
+  holeCurves.forEach((hc) => traceClosed(hc));
+  bufCtx.fillStyle = 'rgba(2, 6, 15, 0.36)';
+  bufCtx.fill('evenodd');
+  bufCtx.restore();
+
+  bufCtx.globalCompositeOperation = 'screen';
+
+  // 1. Soft bioluminescent underwater halo behind silhouette
+  if (glowBoost > 0.08) {
+    const auraR = S * 0.48;
+    const aura = bufCtx.createRadialGradient(0, 0, S * 0.04, 0, 0, auraR);
+    aura.addColorStop(0, `rgba(${waveRgb}, ${(0.11 * glowBoost).toFixed(3)})`);
+    aura.addColorStop(0.55, `hsla(${secondaryHue}, 92%, 50%, ${(0.045 * glowBoost).toFixed(3)})`);
+    aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    bufCtx.fillStyle = aura;
+    bufCtx.beginPath();
+    bufCtx.arc(0, 0, auraR, 0, Math.PI * 2);
+    bufCtx.fill();
+  }
+
+  // 2. Multi-layered parallel flowing neon contour echoes radiating outward (audio-reactive ripples)
+  const baseSpread = 3.2 * lw * (1 + (bass * 0.65 + mid * 0.45) * react);
+  const baseRipple = (0.85 + (mid * 2.4 + bass * 1.4) * react) * lw;
+  for (let k = 1; k <= 3; k++) {
+    const offCurve = offsetClosedContour(outerCurve, k * baseSpread, baseRipple * k, k * 1.35);
+    const pAlpha = Math.max(0.10, (0.56 - k * 0.14) * (0.85 + energy * 0.45));
+    const hShift = ((k % 2 === 1 ? primaryHue : secondaryHue) + k * 8) % 360;
+    if (k === 1 && glowBoost > 0.08) {
+      bufCtx.save();
+      bufCtx.shadowColor = `rgba(${waveRgb}, ${(0.55 * glowBoost).toFixed(2)})`;
+      bufCtx.shadowBlur = Math.max(3, 8 * lw * glowBoost);
+      bufCtx.strokeStyle = `hsla(${hShift}, 96%, 68%, ${Math.min(0.85, pAlpha).toFixed(2)})`;
+      bufCtx.lineWidth = Math.max(0.7, 1.15 * lw);
+      bufCtx.beginPath();
+      traceClosed(offCurve);
+      bufCtx.stroke();
+      bufCtx.restore();
+    } else {
+      bufCtx.strokeStyle = `hsla(${hShift}, 96%, ${66 + k * 4}%, ${Math.min(0.78, pAlpha).toFixed(2)})`;
+      bufCtx.lineWidth = Math.max(0.45, (1.1 - k * 0.22) * lw);
+      bufCtx.beginPath();
+      traceClosed(offCurve);
+      bufCtx.stroke();
+    }
+  }
+
+  // 3. Ethereal flowing underwater hair wisps drifting softly backward off the cascading hair contour
+  const hairWisps = [
+    [[-0.112, -0.365], [-0.185, -0.345, -0.255, -0.275, -0.295, -0.175]],
+    [[-0.136, -0.295], [-0.215, -0.265, -0.275, -0.185, -0.305, -0.075]],
+    [[-0.168, -0.215], [-0.238, -0.175, -0.285, -0.092, -0.308, 0.025]],
+    [[-0.190, -0.145], [-0.248, -0.095, -0.285, -0.005, -0.298, 0.115]],
+    [[-0.088, -0.402], [-0.162, -0.415, -0.248, -0.368, -0.302, -0.272]]
+  ];
+  const wAmp = (0.010 + (mid * 0.022 + bass * 0.012) * react) * S;
+  hairWisps.forEach(([p0, seg], idx) => {
+    const ph = idx * 1.15;
+    const waveX = Math.sin(t * 1.75 * spd + ph) * wAmp;
+    const waveY = Math.cos(t * 1.45 * spd + ph) * wAmp * 0.45;
+    const wAlpha = Math.min(0.75, (0.36 + energy * 0.34) * (0.75 + glowBoost * 0.25));
+    bufCtx.strokeStyle = idx % 2 === 0
+      ? `rgba(${waveRgb}, ${wAlpha.toFixed(2)})`
+      : `hsla(${secondaryHue}, 96%, 70%, ${(wAlpha * 0.85).toFixed(2)})`;
+    bufCtx.lineWidth = Math.max(0.55, 0.92 * lw);
+    bufCtx.beginPath();
+    bufCtx.moveTo(p0[0] * S, p0[1] * S);
+    bufCtx.bezierCurveTo(
+      seg[0] * S + waveX * 0.35, seg[1] * S + waveY * 0.35,
+      seg[2] * S + waveX * 0.72, seg[3] * S + waveY * 0.72,
+      seg[4] * S + waveX, seg[5] * S + waveY
+    );
+    bufCtx.stroke();
+  });
+
+  // 4. Primary glowing neon outer contour + all 3 interior negative-space cutouts
+  const strokeContourNeon = (curve, widthScale = 1.0, alphaScale = 1.0) => {
+    if (glowBoost > 0.05) {
+      bufCtx.save();
+      bufCtx.shadowColor = `rgba(${waveRgb}, ${Math.min(0.96, 0.78 * glowBoost).toFixed(2)})`;
+      bufCtx.shadowBlur = Math.max(4, 13 * lw * glowBoost);
+      bufCtx.strokeStyle = `rgba(${waveRgb}, ${Math.min(0.52, 0.30 * glowBoost * alphaScale).toFixed(2)})`;
+      bufCtx.lineWidth = Math.max(1.6, 3.6 * widthScale * lw);
+      bufCtx.beginPath();
+      traceClosed(curve);
+      bufCtx.stroke();
+      bufCtx.restore();
+    }
+
+    bufCtx.strokeStyle = `rgba(${waveRgb}, ${Math.min(0.98, 0.92 * alphaScale * (0.9 + energy * 0.18)).toFixed(2)})`;
+    bufCtx.lineWidth = Math.max(0.85, 1.55 * widthScale * lw);
+    bufCtx.beginPath();
+    traceClosed(curve);
+    bufCtx.stroke();
+
+    bufCtx.strokeStyle = `rgba(${coreRgb}, ${Math.min(0.98, 0.94 * alphaScale).toFixed(2)})`;
+    bufCtx.lineWidth = Math.max(0.48, 0.72 * widthScale * lw);
+    bufCtx.beginPath();
+    traceClosed(curve);
+    bufCtx.stroke();
+  };
+
+  strokeContourNeon(outerCurve, 1.0, 1.0);
+  holeCurves.forEach((hc) => strokeContourNeon(hc, 0.82, 0.88));
+
+  bufCtx.restore();
 }
 
 function drawModularParticles(bufCtx, bw, bh, cx, cy, imgX, imgY, unit, p, pal, bass, mid, treble, t, kick, onlyType = null) {
@@ -4601,7 +5002,7 @@ function renderImageMilkPreset(bufCtx, prevCtx, buf, prev, bw, bh, rawP, imageEl
     const fallbackOrder = [
       'bNebula', 'bPlasma', 'bCaustics', 'bGalaxy', 'bHorizon', 'bStarfield', 'bWormhole', 'bTunnelRings',
       'bInfinityMirror', 'bBlackHole', 'bRetroSun', 'bRetroMountains', 'bMatrix', 'bRunway',
-      'bFlowField', 'bPlexus', 'bMagField', 'bAttractor', 'bImageRays', 'bLasers',
+      'bFlowField', 'bPlexus', 'bMagField', 'bAttractor', 'bSilhouette', 'bImageRays', 'bLasers',
       'bGoldenSpiral', 'bMandala', 'bSacredGeo', 'bMagicCircle', 'bHalo', 'bButterfly', 'bSpirograph',
       'bTesseract', 'bFractal', 'bMetaballs', 'bFlame', 'bDNAHelix', 'bOrbitOrbs', 'bRingEq',
       'bImageAurora', 'bWingSilk', 'bShockwave', 'bFireworks', 'bTesla', 'bLightning',
@@ -5155,7 +5556,50 @@ function drawCoverAspect(targetCtx, img, cx, cy, r) {
 
 let customCoverDataUrl = localStorage.getItem('customPlayerCover') || '';
 let customCoverName = localStorage.getItem('customPlayerCoverName') || '';
+let customProfileName = localStorage.getItem('customProfileName') || '';
 let customCoverImgObj = null;
+
+function applyProfileNameUI() {
+  const cleanName = String(customProfileName || '').trim();
+  const displayName = cleanName || 'Arch Radio';
+
+  const topbarName = document.getElementById('topbarProfileName');
+  const topbarTrigger = document.getElementById('topbarProfileTrigger');
+  if (topbarName) topbarName.innerText = cleanName;
+  if (topbarTrigger) {
+    topbarTrigger.classList.toggle('has-name', !!cleanName);
+    topbarTrigger.title = cleanName ? `${cleanName} · Menu` : 'Menu';
+  }
+
+  const menuName = document.getElementById('appMenuProfileName');
+  if (menuName) {
+    menuName.innerText = displayName;
+    menuName.title = displayName;
+  }
+
+  const descEl = document.getElementById('customCoverDesc');
+  if (descEl) {
+    descEl.innerText = cleanName || (customCoverDataUrl ? (customCoverName || 'Custom Avatar') : 'Arch Radio');
+    descEl.title = descEl.innerText;
+  }
+
+  const inputEl = document.getElementById('profileNameInput');
+  if (inputEl && document.activeElement !== inputEl && inputEl.value !== customProfileName) {
+    inputEl.value = customProfileName;
+  }
+}
+
+function setCustomProfileName(val) {
+  customProfileName = String(val || '').slice(0, 22);
+  try {
+    if (customProfileName.trim()) {
+      localStorage.setItem('customProfileName', customProfileName.trim());
+    } else {
+      localStorage.removeItem('customProfileName');
+    }
+  } catch {}
+  applyProfileNameUI();
+}
 
 function applyCustomPlayerPictureUI() {
   const hasPic = !!customCoverDataUrl;
@@ -5189,10 +5633,16 @@ function applyCustomPlayerPictureUI() {
     }
   }
 
+  const avatarSrc = hasPic ? customCoverDataUrl : 'public/icon-128.png';
+  document.documentElement.style.setProperty('--profile-cover-image', `url("${avatarSrc}")`);
   const profileImgBox = document.getElementById('profileAvatarImg');
   if (profileImgBox) {
-    const src = hasPic ? customCoverDataUrl : 'public/icon-128.png';
-    profileImgBox.innerHTML = `<img src="${src}" alt="Avatar">`;
+    profileImgBox.innerHTML = `<img src="${avatarSrc}" alt="Avatar">`;
+  }
+
+  const appMenuAvatarImg = document.getElementById('appMenuAvatarImg');
+  if (appMenuAvatarImg) {
+    appMenuAvatarImg.src = avatarSrc;
   }
 
   document.querySelectorAll('.menu-avatar-img').forEach((imgEl) => {
@@ -5203,11 +5653,10 @@ function applyCustomPlayerPictureUI() {
     }
   });
 
-  const descEl = document.getElementById('customCoverDesc');
-  if (descEl) descEl.innerText = hasPic ? (customCoverName || 'Custom Avatar') : 'Default Avatar';
-
   const settingsResetBtn = document.getElementById('settingsResetPicBtn');
   if (settingsResetBtn) settingsResetBtn.style.display = hasPic ? 'inline-flex' : 'none';
+
+  applyProfileNameUI();
 }
 
 function selectCustomPlayerPicture(e) {
@@ -6224,6 +6673,8 @@ function toggleTopBarMode(enabled) {
     if (settingsOverlay) settingsOverlay.classList.remove('active');
     const aboutOverlay = document.getElementById('aboutOverlay');
     if (aboutOverlay) aboutOverlay.classList.remove('active');
+    const activityOverlay = document.getElementById('activityOverlay');
+    if (activityOverlay) activityOverlay.classList.remove('active');
     appSettings.island = false;
     const isl = document.getElementById('settingIsland');
     if (isl) isl.checked = false;
@@ -6341,9 +6792,18 @@ setInterval(updateTopBarClock, 15000);
     });
   }
 
-  // Right-click Dynamic Island to pick built-in / custom .milk visualizers
+  // Double-click expanded Dynamic Island to return to Normal, right-click to pick visualizers
   const islandEl = document.getElementById('dynamicIsland');
   if (islandEl) {
+    islandEl.addEventListener('dblclick', (e) => {
+      if (!document.body.classList.contains('island-open')) return;
+      if (e.target.closest('button, input, select, a')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof setPlayerMode === 'function') {
+        setPlayerMode('normal');
+      }
+    });
     islandEl.addEventListener('contextmenu', (e) => {
       if (e.target.closest('button, input, select, a')) return;
       e.preventDefault();
