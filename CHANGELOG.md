@@ -2,7 +2,7 @@
 
 All notable changes to **Arch Radio** are documented here.
 
-## v26.12.58 (2027-01-01)
+## v27.1.58 (2027-01-01)
 - **Discord Rich Presence (Pure Rust IPC)**: Added lightweight cross-platform Discord IPC (`src-tauri/src/discord_rpc.rs`, zero extra crates) displaying live `Listening to Arch Radio` status with Spotify-style smart `Song Title / Artist / Station · City` formatting, live station artwork + Arch Radio mini badge, elapsed timer, and a clickable **Get Arch Radio** profile button. Toggleable in Settings → General.
 - **Sound Effects — Spatial Wide & Vintage FM**: Added pure Web Audio API `Off | Spatial Wide | Vintage FM` modes in Settings → Audio — featuring a Mid-Side stereo widener with subtle room air (`Spatial Wide`) and a warm analog FM broadcast curve with `WaveShaperNode` soft saturation (`Vintage FM`).
 - **Native Track-Change OS Notifications**: Added optional **Track Notifications** toggle in Settings → General to notify when the playing song changes (with deduplication), plus native Windows Toast API (`ToastNotificationManager` + HKCU AUMID registration / MSIX native identity) so notifications always display **Arch Radio** with the official app icon across dev, Portable, MSI, and Microsoft Store builds.
